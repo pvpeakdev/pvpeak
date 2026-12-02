@@ -23,6 +23,7 @@ local seed = if Config.DailyMap then math.floor(os.time() / 86400) else Config.F
 ReplicatedStorage:SetAttribute("Seed", seed)
 ReplicatedStorage:SetAttribute("Phase", "Loading")
 
+print("[PVPEAK] Server starting, version " .. Config.Version)
 local t0 = os.clock()
 local map = MapBuilder.Build(seed)
 print(string.format("[PVPEAK] Mountain #%d built in %.1fs", seed, os.clock() - t0))

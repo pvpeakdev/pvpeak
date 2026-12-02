@@ -580,6 +580,18 @@ function HUD.Init(Movement, Atmosphere, BodyCam)
 		TweenService:Create(hint, TweenInfo.new(2), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 	end)
 
+	label({
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -10, 1, -6),
+		Size = UDim2.fromOffset(240, 14),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Font = FONT_LIGHT,
+		TextSize = 11,
+		TextTransparency = 0.5,
+		Text = "PVPEAK " .. tostring(Config.Version),
+		Parent = gui,
+	})
+
 	---------------------------------------------------------------- Events
 	Net.Get("Notify").OnClientEvent:Connect(function(text, kind)
 		if kind == "big" then

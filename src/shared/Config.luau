@@ -3,6 +3,8 @@
 
 local Config = {}
 
+Config.Version = "v4 (jungle + caves)" -- shown in the corner of the screen and in Output
+
 -- Rounds
 Config.MinPlayers = 1 -- 1 so you can test solo in Studio. Raise to 2+ for a live server.
 Config.IntermissionTime = 15
