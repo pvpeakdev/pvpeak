@@ -53,14 +53,22 @@ local function getInstance(path, className)
 end
 
 local function setSource(scriptObj, source)
-	local ok = pcall(function()
-		ScriptEditorService:UpdateSourceAsync(scriptObj, function()
-			return source
-		end)
+	-- scripts open in an editor tab must go through ScriptEditorService; others can be set directly
+	local doc = nil
+	pcall(function()
+		doc = ScriptEditorService:FindScriptDocument(scriptObj)
 	end)
-	if not ok then
+	if doc then
+		pcall(function()
+			ScriptEditorService:UpdateSourceAsync(scriptObj, function()
+				return source
+			end)
+		end)
+	end
+	if scriptObj.Source ~= source then
 		scriptObj.Source = source
 	end
+	return scriptObj.Source == source
 end
 
 local function findPath(root, path)
@@ -96,6 +104,8 @@ local function update()
 			true
 		))
 		local sha = commit.sha
+		local message = commit.commit and commit.commit.message or ""
+		log("Newest upload: " .. string.sub(sha, 1, 7) .. " - " .. (string.split(message, "\n")[1] or ""))
 		local function rawFile(file)
 			return HttpService:GetAsync(string.format("https://raw.githubusercontent.com/%s/%s/%s/%s", OWNER, REPO, sha, file), true)
 		end
@@ -115,8 +125,12 @@ local function update()
 			local obj = getInstance(entry.path, entry.class)
 			wanted[obj] = true
 			if obj.Source ~= sources[i] then
-				setSource(obj, sources[i])
-				changed += 1
+				if setSource(obj, sources[i]) then
+					changed += 1
+					log("  updated " .. entry.path)
+				else
+					warn("[PVPEAK Updater] Could not write " .. entry.path .. ". Close its script tab and click Update again.")
+				end
 			end
 		end
 		-- remove scripts that were deleted from the project
