@@ -69,6 +69,36 @@ local ItemDefs = {
 		Uses = 3,
 		Tip = "While climbing, hammer in a tiny foothold to rest on.",
 	},
+	GrappleHook = {
+		Name = "Grappling Hook",
+		Kind = "aid",
+		Cooldown = 1.5,
+		Uses = 3,
+		Tip = "Aim at rock up to 70 studs away and get yanked toward it.",
+	},
+
+	-- More weapons & sabotage
+	Bola = {
+		Name = "Bola",
+		Kind = "weapon",
+		Cooldown = 1.2,
+		Uses = 3,
+		Tip = "Throw it at a rival. They get tangled, lose their grip and fall.",
+	},
+	SmokeBomb = {
+		Name = "Smoke Bomb",
+		Kind = "sabotage",
+		Cooldown = 1,
+		Uses = 2,
+		Tip = "Throw it to fill an area with thick smoke. Good for hiding, better for confusing.",
+	},
+	FrostFlask = {
+		Name = "Frost Flask",
+		Kind = "sabotage",
+		Cooldown = 1,
+		Uses = 2,
+		Tip = "Throw it at a wall. The rock freezes over and drains climbers' stamina fast.",
+	},
 
 	-- Food & medicine
 	Berries = { Name = "Wild Berries", Kind = "food", Cooldown = 0.5, Uses = 1, Tip = "Takes the edge off hunger." },

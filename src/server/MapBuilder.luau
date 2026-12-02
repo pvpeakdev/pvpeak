@@ -160,6 +160,50 @@ function MapBuilder.Build(seed)
 		end
 	end
 
+	------------------------------------------------------------ Overhangs, chimneys and spires
+	local chimneys = {}
+	local spires = {}
+	for i, tier in tiers do
+		if i == 1 or i == #tiers then
+			continue
+		end
+		local zone = tier.Zone
+		-- overhangs: slabs jutting out under the lip of the ledge
+		for _ = 1, 3 do
+			local d = dirOf(rng:NextNumber(0, TAU))
+			local p = tier.Center + d * (tier.Radius + 2.5)
+			local pos = Vector3.new(p.X, tier.Top - 3.5, p.Z)
+			T:FillBlock(CFrame.lookAt(pos, pos + d), Vector3.new(rng:NextNumber(10, 16), 4, 8), zone.Wall)
+		end
+		-- chimney: a hidden tunnel carved up through the cliff (sheltered from slingshots)
+		if rng:NextNumber() < 0.7 then
+			local d = dirOf(rng:NextNumber(0, TAU))
+			local p0 = tier.Center + d * (tier.Radius + 1)
+			local p1 = tier.Center + d * (tier.Radius - 7)
+			local from = Vector3.new(p0.X, tier.PrevTop + 4, p0.Z)
+			local to = Vector3.new(p1.X, tier.Top + 2, p1.Z)
+			local steps = math.ceil((to - from).Magnitude / 2.5)
+			for k = 0, steps do
+				T:FillBall(from:Lerp(to, k / steps), 3.6, Enum.Material.Air)
+			end
+			table.insert(chimneys, { Bottom = from + d * 3, Tier = i })
+		end
+		-- rock spire next to the cliff, linked to the ledge above by a rope bridge
+		if i % 2 == 0 and rng:NextNumber() < 0.75 then
+			local d = dirOf(rng:NextNumber(0, TAU))
+			local c = tier.Center + d * (tier.Radius + 10)
+			local base = tier.PrevTop - 6
+			local top = tier.Top + rng:NextNumber(4, 10)
+			T:FillCylinder(CFrame.new(c.X, (base + top) / 2, c.Z), top - base, 5.5, zone.Wall)
+			T:FillCylinder(CFrame.new(c.X, top - 1.5, c.Z), 3, 5, zone.Floor)
+			for _ = 1, 10 do
+				local dd = dirOf(rng:NextNumber(0, TAU))
+				T:FillBall(Vector3.new(c.X + dd.X * 5.5, rng:NextNumber(base + 4, top - 3), c.Z + dd.Z * 5.5), rng:NextNumber(2, 3.5), zone.Wall)
+			end
+			table.insert(spires, { Center = c, Top = top, Tier = i, Dir = d })
+		end
+	end
+
 	------------------------------------------------------------ Ledge sampling
 	local include = RaycastParams.new()
 	include.FilterType = Enum.RaycastFilterType.Include
@@ -317,6 +361,12 @@ function MapBuilder.Build(seed)
 					Models.Thorns(p, rng).Parent = hazards
 				end
 			end
+			for _ = 1, 5 do
+				local p = spot(0.1, 0.6)
+				if p then
+					Models.GlowMushrooms(p, rng).Parent = decor
+				end
+			end
 			-- thorns growing out of the cliff faces
 			for _ = 1, 7 do
 				local d = dirOf(rng:NextNumber(0, TAU))
@@ -332,6 +382,12 @@ function MapBuilder.Build(seed)
 				local p = spot(0.25, 0.9)
 				if p then
 					Models.Pine(p, rng, true).Parent = decor
+				end
+			end
+			for _ = 1, 4 do
+				local p = spot(0.05, 0.5)
+				if p then
+					Models.Crystals(p, rng).Parent = decor
 				end
 			end
 		elseif id == "Caldera" then
@@ -398,6 +454,44 @@ function MapBuilder.Build(seed)
 			summitPos = res.Position
 		end
 		Models.Beacon(summitPos).Parent = mapFolder
+	end
+
+	------------------------------------------------------------ Bridges, chimney lanterns, waterfalls and lava falls
+	for _, sp in spires do
+		local tier = tiers[sp.Tier]
+		local from = Vector3.new(sp.Center.X, sp.Top, sp.Center.Z) - sp.Dir * 4.2
+		local topRes = workspace:Raycast(Vector3.new(from.X, sp.Top + 20, from.Z), Vector3.new(0, -40, 0), include)
+		if topRes then
+			from = topRes.Position
+		end
+		local ledge = tier.Center + sp.Dir * (tier.Radius - 6)
+		local res = workspace:Raycast(Vector3.new(ledge.X, tier.Top + 30, ledge.Z), Vector3.new(0, -60, 0), include)
+		local to = if res then res.Position else Vector3.new(ledge.X, tier.Top, ledge.Z)
+		Models.Bridge(from + Vector3.new(0, 0.2, 0), to + Vector3.new(0, 0.2, 0)).Parent = decor
+	end
+	for _, ch in chimneys do
+		local res = workspace:Raycast(ch.Bottom + Vector3.new(0, 10, 0), Vector3.new(0, -30, 0), include)
+		if res then
+			Models.Lantern(res.Position).Parent = decor
+		end
+	end
+	local function wallFace(tier, angle, y)
+		local d = dirOf(angle)
+		local origin = tier.Center + d * (tier.Radius + 30)
+		return workspace:Raycast(Vector3.new(origin.X, y, origin.Z), -d * 45, include)
+	end
+	for i, tier in tiers do
+		local id = tier.Zone.Id
+		if (id == "Jungle" or id == "Caldera") and i < #tiers and rng:NextNumber() < 0.6 then
+			local a = rng:NextNumber(0, TAU)
+			local topHit = wallFace(tier, a, tier.Top - 3)
+			local botHit = wallFace(tier, a, tier.PrevTop + 2)
+			if topHit and botHit then
+				local lava = id == "Caldera"
+				local fall = Models.Fall(Vector3.new(topHit.Position.X, tier.Top, topHit.Position.Z), botHit.Position, topHit.Normal, rng:NextNumber(5, 9), lava)
+				fall.Parent = if lava then hazards else decor
+			end
+		end
 	end
 
 	------------------------------------------------------------ Start line & lobby

@@ -12,11 +12,12 @@ end
 
 function CameraFX.Init(Movement)
 	RunService:BindToRenderStep("PVPEAK_Shake", Enum.RenderPriority.Camera.Value + 1, function(dt)
-		if trauma <= 0 then
+		local strain = Movement.Strain or 0
+		if trauma <= 0 and strain <= 0 then
 			return
 		end
 		local cam = workspace.CurrentCamera
-		local s = trauma * trauma
+		local s = math.max(trauma * trauma, strain * 0.18)
 		local t = os.clock() * 25
 		cam.CFrame = cam.CFrame * CFrame.Angles(
 			math.rad(math.noise(t, 1) * 2.2 * s),
@@ -37,6 +38,8 @@ function CameraFX.Init(Movement)
 			CameraFX.Shake(0.12)
 		elseif name == "Stunned" then
 			CameraFX.Shake(0.5)
+		elseif name == "Launch" or name == "WallJump" then
+			CameraFX.Shake(0.2)
 		end
 	end)
 end

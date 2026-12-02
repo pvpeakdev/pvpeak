@@ -13,6 +13,7 @@ local NAMES = {
 	"Knockback", -- server -> client (velocity, stunSeconds, keepGrip)
 	"Stun", -- server -> client (seconds)
 	"Gust", -- server -> client (direction, strength)
+	"Launch", -- server -> client (velocity) e.g. grappling hook pull
 	"Notify", -- server -> client (text, kind)
 }
 

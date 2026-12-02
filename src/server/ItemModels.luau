@@ -104,6 +104,48 @@ builders.Piton = function(tool, h)
 	attach(tool, h, part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.15, 0.6, 0.6), Material = Enum.Material.Metal, Color = Color3.fromRGB(160, 164, 170) }), CFrame.new(0, 0, 0.75) * CFrame.Angles(0, math.rad(90), 0))
 end
 
+builders.GrappleHook = function(tool, h)
+	h.Size = Vector3.new(0.4, 0.4, 1.6)
+	h.Material = Enum.Material.Metal
+	h.Color = Color3.fromRGB(70, 74, 80)
+	attach(tool, h, part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 1, 1), Material = Enum.Material.Fabric, Color = Color3.fromRGB(176, 140, 90) }), CFrame.new(0, -0.5, 0.3))
+	for i = 1, 3 do
+		local a = math.rad(i * 120)
+		attach(tool, h, part({ Size = Vector3.new(0.15, 0.15, 0.9), Material = Enum.Material.Metal, Color = Color3.fromRGB(190, 194, 200) }), CFrame.new(0, 0, -0.9) * CFrame.Angles(0, 0, a) * CFrame.new(0, 0.35, 0) * CFrame.Angles(math.rad(35), 0, 0))
+	end
+end
+
+builders.Bola = function(tool, h)
+	h.Size = Vector3.new(0.3, 0.3, 0.3)
+	h.Material = Enum.Material.Fabric
+	h.Color = Color3.fromRGB(120, 90, 60)
+	for i = 1, 3 do
+		local a = math.rad(i * 120)
+		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+		attach(tool, h, part({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.55, 0.55, 0.55), Material = Enum.Material.Slate, Color = Color3.fromRGB(80, 78, 84) }), CFrame.new(dir * 1.1))
+		attach(tool, h, part({ Size = Vector3.new(0.08, 0.08, 1.1), Material = Enum.Material.Fabric, Color = Color3.fromRGB(150, 120, 80) }), CFrame.lookAt(dir * 0.55, dir * 1.1))
+	end
+end
+
+builders.SmokeBomb = function(tool, h)
+	h.Shape = Enum.PartType.Ball
+	h.Size = Vector3.new(0.9, 0.9, 0.9)
+	h.Material = Enum.Material.SmoothPlastic
+	h.Color = Color3.fromRGB(46, 48, 54)
+	attach(tool, h, part({ Size = Vector3.new(0.2, 0.4, 0.2), Material = Enum.Material.Fabric, Color = Color3.fromRGB(200, 180, 140) }), CFrame.new(0, 0.55, 0))
+	attach(tool, h, part({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.15, 0.15, 0.15), Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 160, 60) }), CFrame.new(0, 0.8, 0))
+end
+
+builders.FrostFlask = function(tool, h)
+	h.Shape = Enum.PartType.Ball
+	h.Size = Vector3.new(0.9, 0.9, 0.9)
+	h.Material = Enum.Material.Glass
+	h.Transparency = 0.2
+	h.Color = Color3.fromRGB(150, 210, 255)
+	attach(tool, h, part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, 0.3, 0.3), Material = Enum.Material.Glass, Transparency = 0.2, Color = Color3.fromRGB(150, 210, 255) }), CFrame.new(0, 0.55, 0) * CFrame.Angles(0, 0, math.rad(90)))
+	attach(tool, h, part({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.5, 0.5, 0.5), Material = Enum.Material.Neon, Color = Color3.fromRGB(200, 240, 255) }), CFrame.new())
+end
+
 builders.Berries = function(tool, h)
 	h.Size = Vector3.new(0.9, 0.3, 0.9)
 	h.Material = Enum.Material.Grass

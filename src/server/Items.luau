@@ -17,10 +17,10 @@ local roundCount = 0
 
 -- What can spawn in each zone (weights)
 local LOOT = {
-	Shore = { Berries = 5, TrailBar = 3, Slingshot = 3, Rope = 3, SlickPeel = 3, Bandage = 2, Piton = 2 },
-	Jungle = { Berries = 4, TrailBar = 3, IcePick = 3, GreaseJar = 3, BearTrap = 3, OddMushroom = 3, Rope = 2, Bandage = 2, Slingshot = 2, Piton = 2 },
-	Alpine = { HotCocoa = 5, Piton = 3, Boulder = 3, GaleHorn = 2, TrailBar = 3, IcePick = 2, Rope = 2, EnergyDrink = 2, Bandage = 2 },
-	Caldera = { EnergyDrink = 3, Boulder = 3, GaleHorn = 3, Bandage = 3, TrailBar = 2, GreaseJar = 2, BearTrap = 2, Piton = 2 },
+	Shore = { Berries = 5, TrailBar = 3, Slingshot = 3, Rope = 3, SlickPeel = 3, Bandage = 2, Piton = 2, Bola = 2 },
+	Jungle = { Berries = 4, TrailBar = 3, IcePick = 3, GreaseJar = 3, BearTrap = 3, OddMushroom = 3, Rope = 2, Bandage = 2, Slingshot = 2, Piton = 2, SmokeBomb = 2, Bola = 2, GrappleHook = 1 },
+	Alpine = { HotCocoa = 5, Piton = 3, Boulder = 3, GaleHorn = 2, TrailBar = 3, IcePick = 2, Rope = 2, EnergyDrink = 2, Bandage = 2, FrostFlask = 3, GrappleHook = 2 },
+	Caldera = { EnergyDrink = 3, Boulder = 3, GaleHorn = 3, Bandage = 3, TrailBar = 2, GreaseJar = 2, BearTrap = 2, Piton = 2, GrappleHook = 2, SmokeBomb = 2, Bola = 2, FrostFlask = 1 },
 	Summit = { EnergyDrink = 1 },
 }
 local CAMP_LOOT = {

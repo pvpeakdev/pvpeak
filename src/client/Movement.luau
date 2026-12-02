@@ -2,10 +2,11 @@
 -- Climbing, stamina, sprinting, knockbacks and fall detection for the local player.
 --
 -- Controls
---   SPACE (near a wall)  grab the wall      | while climbing: lunge upward
---   WASD                 climb around      | reach the top while pushing up to mantle
+--   SPACE (near a wall)  grab the wall
+--   while climbing:      SPACE = lunge up, A/D+SPACE = leap sideways, S+SPACE = kick off the wall
+--   WASD                 climb around (wraps around corners); push up at the top to mantle
+--   SHIFT                sprint / climb faster (burns more stamina)
 --   C                    let go
---   SHIFT                sprint
 --   F                    shove
 
 local Players = game:GetService("Players")
@@ -29,6 +30,7 @@ local Movement = {
 	WallNormal = nil,
 	Sprinting = false,
 	StunnedUntil = 0,
+	Strain = 0, -- 0..1, how badly your grip is failing
 	Events = Instance.new("BindableEvent"), -- fires (eventName, ...)
 }
 
@@ -100,14 +102,18 @@ function Movement.IsFrozen()
 	return ReplicatedStorage:GetAttribute("Phase") == "Countdown" or os.clock() < Movement.StunnedUntil
 end
 
-function Movement.InGrease(position)
-	for _, g in CollectionService:GetTagged("Grease") do
+function Movement.InTagged(tag, position)
+	for _, g in CollectionService:GetTagged(tag) do
 		local r = g:GetAttribute("Radius") or 10
 		if (g.Position - position).Magnitude < r then
 			return true
 		end
 	end
 	return false
+end
+
+function Movement.InGrease(position)
+	return Movement.InTagged("Grease", position)
 end
 
 ------------------------------------------------------------------ Climbing
@@ -200,6 +206,7 @@ function Movement.Release(push)
 		return
 	end
 	Movement.Climbing = false
+	Movement.Strain = 0
 	lastRelease = os.clock()
 	alignPos.Enabled = false
 	alignOri.Enabled = false
@@ -263,10 +270,25 @@ local function lunge()
 		return
 	end
 	lastLunge = os.clock()
-	Movement.Spend(S.LungeCost)
+	local mv = controls and controls:GetMoveVector() or Vector3.zero
 	local n = Movement.WallNormal
-	local look, _, up = axes(n)
-	local desired = target + up * 6.5
+	local look, right, up = axes(n)
+
+	-- S + SPACE: kick off the wall
+	if mv.Z > 0.5 then
+		Movement.Spend(S.LungeCost * 0.8)
+		Movement.Release(0)
+		ignoreImpactUntil = os.clock() + 0.25
+		root.AssemblyLinearVelocity = Vector3.new(n.X, 0, n.Z).Unit * 34 + Vector3.new(0, 36, 0)
+		emit("WallJump")
+		return
+	end
+
+	local sideways = math.abs(mv.X) > 0.5
+	local sideDir = if sideways then right * math.sign(mv.X) else Vector3.zero
+	Movement.Spend(S.LungeCost)
+	local step = if sideways then sideDir * 6.5 + up * 1.5 else up * 6.5
+	local desired = target + step
 	local res = workspace:Raycast(desired + n * 2, -n * 5, rayParams)
 	if wallish(res) then
 		target = res.Position + res.Normal * HOLD
@@ -280,6 +302,12 @@ local function lunge()
 			end
 		end)
 		emit("Lunge")
+	elseif sideways then
+		-- nothing to catch: leap off sideways
+		Movement.Release(0)
+		ignoreImpactUntil = os.clock() + 0.2
+		root.AssemblyLinearVelocity = sideDir * 30 + Vector3.new(0, 28, 0) + n * 6
+		emit("WallJump")
 	else
 		-- leap over the top
 		task.spawn(function()
@@ -313,22 +341,35 @@ local function climbStep(dt)
 	if greased then
 		mult *= S.GreaseMultiplier
 	end
-	Movement.Spend((if moving then S.ClimbMoveDrain else S.ClimbIdleDrain) * mult * dt)
+	if Movement.InTagged("Frost", root.Position) then
+		mult *= S.IceMultiplier * 1.4
+	end
+	local fast = Movement.Sprinting and moving
+	Movement.Spend((if moving then S.ClimbMoveDrain else S.ClimbIdleDrain) * mult * (if fast then 1.8 else 1) * dt)
+	Movement.Strain = math.clamp(1 - Movement.Stamina / 25, 0, 1)
 	if Movement.Stamina <= 0 then
 		Movement.Release(5)
 		emit("OutOfStamina")
 		return
 	end
 
-	local speed = S.ClimbSpeed * (0.55 + 0.45 * math.clamp(Movement.Stamina / 40, 0, 1))
+	local speed = S.ClimbSpeed * (0.55 + 0.45 * math.clamp(Movement.Stamina / 40, 0, 1)) * (if fast then 1.6 else 1)
 	local delta = (right * input.X + up * input.Y) * speed * dt
 	if greased then
 		delta -= Vector3.yAxis * 3 * dt
 	end
 	local desired = target + delta
-	local res = workspace:Raycast(desired + n * 2, -n * 5, rayParams)
+	local side = if math.abs(input.X) > 0.3 then right * math.sign(input.X) else nil
+	-- inside corner: a wall right next to us in the direction we're moving
+	local inner = if side then workspace:Raycast(target, side * 1.9, rayParams) else nil
+	local res = if wallish(inner) then inner else workspace:Raycast(desired + n * 2, -n * 5, rayParams)
+	if not wallish(res) and side then
+		-- outside corner: reach around the edge
+		res = workspace:Raycast(target + side * 2.2 - n * 2.4, -side * 3.2, rayParams)
+	end
 	if wallish(res) then
-		Movement.WallNormal = n:Lerp(res.Normal, math.clamp(dt * 10, 0, 1)).Unit
+		local blend = if res.Normal:Dot(n) < 0.6 then 0.5 else math.clamp(dt * 10, 0, 1)
+		Movement.WallNormal = n:Lerp(res.Normal, blend).Unit
 		target = res.Position + res.Normal * HOLD
 		surfaceMaterial = res.Material
 	elseif input.Y > 0.3 then
@@ -379,6 +420,19 @@ function Movement.Knockback(velocity, stun, keepGrip)
 			end
 		end)
 	end
+end
+
+function Movement.Launch(velocity)
+	if not root or not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	Movement.Release(0)
+	ignoreImpactUntil = os.clock() + 0.35
+	if humanoid:GetState() ~= Enum.HumanoidStateType.Freefall then
+		humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
+	end
+	root.AssemblyLinearVelocity = velocity
+	emit("Launch")
 end
 
 function Movement.Stun(seconds)
@@ -579,6 +633,7 @@ function Movement.Init()
 	Net.Get("Knockback").OnClientEvent:Connect(Movement.Knockback)
 	Net.Get("Stun").OnClientEvent:Connect(Movement.Stun)
 	Net.Get("Gust").OnClientEvent:Connect(Movement.Gust)
+	Net.Get("Launch").OnClientEvent:Connect(Movement.Launch)
 end
 
 return Movement

@@ -305,6 +305,167 @@ function Models.LavaPool(pos, rng)
 	return model
 end
 
+------------------------------------------------------------------ Falls, crystals, mushrooms, bridges
+
+-- A sheet of falling water (or lava) running down a cliff face.
+function Models.Fall(top, bottom, normal, width, lava)
+	local model = Instance.new("Model")
+	model.Name = if lava then "LavaFall" else "Waterfall"
+	local height = top.Y - bottom.Y
+	local out = Vector3.new(normal.X, 0, normal.Z).Unit
+	local mid = Vector3.new(top.X, (top.Y + bottom.Y) / 2, top.Z) + out * 0.6
+	local sheet = part({
+		Size = Vector3.new(width, height, 0.6),
+		CFrame = CFrame.lookAt(mid, mid + out),
+		Material = if lava then Enum.Material.Neon else Enum.Material.Glass,
+		Color = if lava then Color3.fromRGB(255, 110, 30) else Color3.fromRGB(150, 210, 230),
+		Transparency = if lava then 0.05 else 0.35,
+		Reflectance = if lava then 0 else 0.2,
+		CanCollide = false,
+		CastShadow = false,
+	})
+	sheet.Name = if lava then "Lava" else "Sheet"
+	sheet.Parent = model
+	local tex = Instance.new("Texture")
+	tex.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	tex.Face = Enum.NormalId.Front
+	tex.StudsPerTileU = width
+	tex.StudsPerTileV = 14
+	tex.Transparency = 0.6
+	tex.Color3 = if lava then Color3.fromRGB(255, 200, 120) else Color3.new(1, 1, 1)
+	tex.Parent = sheet
+	sheet:SetAttribute("Scroll", 1)
+	CollectionService:AddTag(tex, "ScrollTexture")
+
+	local splash = part({
+		Size = Vector3.new(width, 1, 4),
+		CFrame = CFrame.lookAt(bottom + out * 2, bottom + out * 3),
+		Transparency = 1,
+		CanCollide = false,
+		CanTouch = false,
+	})
+	splash.Parent = model
+	local mist = Instance.new("ParticleEmitter")
+	mist.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	mist.Color = ColorSequence.new(if lava then Color3.fromRGB(110, 70, 60) else Color3.fromRGB(235, 245, 255))
+	mist.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.6), NumberSequenceKeypoint.new(1, 1) })
+	mist.Size = NumberSequence.new(3, 9)
+	mist.Rate = 12
+	mist.Lifetime = NumberRange.new(2, 4)
+	mist.Speed = NumberRange.new(2, 5)
+	mist.SpreadAngle = Vector2.new(60, 60)
+	mist.EmissionDirection = Enum.NormalId.Top
+	mist.Parent = splash
+	if lava then
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 120, 50)
+		light.Range = 30
+		light.Brightness = 2.5
+		light.Parent = sheet
+		CollectionService:AddTag(sheet, "Lava")
+	end
+	return model
+end
+
+function Models.Crystals(pos, rng)
+	local model = Instance.new("Model")
+	model.Name = "Crystals"
+	local color = if rng:NextNumber() < 0.5 then Color3.fromRGB(150, 210, 255) else Color3.fromRGB(190, 170, 255)
+	for i = 1, rng:NextInteger(3, 6) do
+		local h = rng:NextNumber(2, 6)
+		local tilt = CFrame.Angles(rng:NextNumber(-0.5, 0.5), rng:NextNumber(0, 6.28), rng:NextNumber(-0.5, 0.5))
+		part({
+			Size = Vector3.new(h * 0.3, h, h * 0.3),
+			CFrame = CFrame.new(pos) * tilt * CFrame.new(0, h / 2 - 0.4, 0),
+			Material = Enum.Material.Glass,
+			Color = color,
+			Transparency = 0.25,
+			Reflectance = 0.3,
+			CanCollide = false,
+		}).Parent = model
+	end
+	local glow = part({ Size = Vector3.one, Position = pos + Vector3.new(0, 1.5, 0), Transparency = 1, CanCollide = false, CanTouch = false })
+	glow.Parent = model
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = 12
+	light.Brightness = 1.2
+	light.Parent = glow
+	return model
+end
+
+function Models.GlowMushrooms(pos, rng)
+	local model = Instance.new("Model")
+	model.Name = "GlowMushrooms"
+	local color = if rng:NextNumber() < 0.5 then Color3.fromRGB(120, 255, 210) else Color3.fromRGB(150, 190, 255)
+	for i = 1, rng:NextInteger(3, 7) do
+		local p = pos + Vector3.new(rng:NextNumber(-2, 2), 0, rng:NextNumber(-2, 2))
+		local h = rng:NextNumber(0.6, 1.8)
+		part({ Size = Vector3.new(0.25, h, 0.25), Position = p + Vector3.new(0, h / 2, 0), Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(220, 220, 200), CanCollide = false }).Parent = model
+		local cap = h * 0.9
+		part({
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(cap, cap * 0.45, cap),
+			Position = p + Vector3.new(0, h, 0),
+			Material = Enum.Material.Neon,
+			Color = color,
+			CanCollide = false,
+		}).Parent = model
+	end
+	local glow = part({ Size = Vector3.one, Position = pos + Vector3.new(0, 1, 0), Transparency = 1, CanCollide = false, CanTouch = false })
+	glow.Parent = model
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = 10
+	light.Brightness = 1
+	light.Parent = glow
+	return model
+end
+
+-- Plank bridge with rope rails between two points
+function Models.Bridge(a, b)
+	local model = Instance.new("Model")
+	model.Name = "RopeBridge"
+	local flatDir = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
+	local len = (b - a).Magnitude
+	local count = math.max(2, math.floor(len / 1.3))
+	local side = flatDir.Unit:Cross(Vector3.yAxis)
+	for i = 0, count do
+		local t = i / count
+		local sag = math.sin(t * math.pi) * math.min(2.5, len * 0.08)
+		local p = a:Lerp(b, t) - Vector3.new(0, sag, 0)
+		part({
+			Size = Vector3.new(4.5, 0.35, 1),
+			CFrame = CFrame.lookAt(p, p + flatDir) ,
+			Material = Enum.Material.WoodPlanks,
+			Color = Color3.fromRGB(120, 88, 60),
+		}).Parent = model
+	end
+	for _, s in { -1, 1 } do
+		local off = side * 2.3 * s + Vector3.new(0, 2.6, 0)
+		beam(a + off, b + off, 0.2, { Material = Enum.Material.Fabric, Color = Color3.fromRGB(176, 140, 90), CanCollide = false }).Parent = model
+		for _, e in { a, b } do
+			beam(e + side * 2.3 * s - Vector3.new(0, 1, 0), e + off + Vector3.new(0, 0.4, 0), 0.5, { Material = Enum.Material.Wood, Color = Color3.fromRGB(90, 68, 50) }).Parent = model
+		end
+	end
+	return model
+end
+
+function Models.Lantern(pos)
+	local model = Instance.new("Model")
+	model.Name = "Lantern"
+	beam(pos - Vector3.new(0, 1, 0), pos + Vector3.new(0, 4, 0), 0.35, { Material = Enum.Material.Wood, Color = Color3.fromRGB(70, 52, 40) }).Parent = model
+	local lamp = part({ Size = Vector3.new(0.9, 1.2, 0.9), Position = pos + Vector3.new(0, 4.5, 0), Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 200, 120), CanCollide = false })
+	lamp.Parent = model
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 180, 110)
+	light.Range = 14
+	light.Brightness = 1.5
+	light.Parent = lamp
+	CollectionService:AddTag(light, "FlickerLight")
+	return model
+end
+
 ------------------------------------------------------------------ Campfire
 
 function Models.Campfire(pos, rng, index)

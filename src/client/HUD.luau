@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local StarterGui = game:GetService("StarterGui")
 local HttpService = game:GetService("HttpService")
+local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -75,7 +76,7 @@ local function ordinal(n)
 	return tostring(n) .. "th"
 end
 
-function HUD.Init(Movement, Atmosphere)
+function HUD.Init(Movement, Atmosphere, BodyCam)
 	pcall(function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
 	end)
@@ -525,6 +526,44 @@ function HUD.Init(Movement, Atmosphere)
 		results.Visible = true
 	end
 
+	---------------------------------------------------------------- Crosshair + hit marker
+	local cross = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(6, 6),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.15,
+		Visible = false,
+		Parent = gui,
+	}, { corner(3), new("UIStroke", { Thickness = 1, Color = Color3.new(0, 0, 0), Transparency = 0.5 }) })
+	local hitMarker = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(26, 26),
+		BackgroundTransparency = 1,
+		Visible = false,
+		Parent = gui,
+	})
+	for _, rot in { 45, -45 } do
+		new("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(26, 3),
+			Rotation = rot,
+			BackgroundColor3 = Color3.fromRGB(255, 120, 100),
+			BorderSizePixel = 0,
+			Parent = hitMarker,
+		})
+	end
+	local function showHitMarker()
+		hitMarker.Visible = true
+		hitMarker.Size = UDim2.fromOffset(34, 34)
+		TweenService:Create(hitMarker, TweenInfo.new(0.15), { Size = UDim2.fromOffset(22, 22) }):Play()
+		task.delay(0.3, function()
+			hitMarker.Visible = false
+		end)
+	end
+
 	---------------------------------------------------------------- Controls hint
 	local hint = label({
 		AnchorPoint = Vector2.new(0, 1),
@@ -534,7 +573,7 @@ function HUD.Init(Movement, Atmosphere)
 		Font = FONT_LIGHT,
 		TextSize = 12,
 		TextTransparency = 0.35,
-		Text = "SPACE grab wall / lunge   WASD climb   C let go   SHIFT sprint   F shove   E pick up   CLICK use item",
+		Text = "SPACE grab / lunge   A,D or S + SPACE leap   WASD climb   C let go   SHIFT sprint   F shove   E pick up   CLICK use   V camera",
 		Parent = gui,
 	})
 	task.delay(60, function()
@@ -549,6 +588,9 @@ function HUD.Init(Movement, Atmosphere)
 			showKO(text)
 		else
 			pushFeed(text, kind)
+			if kind == "hit" then
+				showHitMarker()
+			end
 		end
 	end)
 
@@ -620,6 +662,11 @@ function HUD.Init(Movement, Atmosphere)
 				vignetteColor(Color3.new(0, 0, 0), 0.35)
 			end
 		end
+
+		-- crosshair in first person (or whenever an item is held)
+		local char = player.Character
+		local holding = char and char:FindFirstChildOfClass("Tool") ~= nil
+		cross.Visible = (BodyCam ~= nil and BodyCam.FirstPerson) or (holding and UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter) or false
 
 		-- altitude markers
 		for _, p in Players:GetPlayers() do

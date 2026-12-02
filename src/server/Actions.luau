@@ -278,6 +278,163 @@ handlers.GreaseJar = function(player, tool, root, payload, char)
 	return true
 end
 
+-- Throw something at the aim point; calls onLand(raycastResult) when it arrives.
+local function throwAt(player, char, root, payload, maxRange, color, size, onLand)
+	local head = char:FindFirstChild("Head") or root
+	local target = payload.Target
+	if typeof(target) ~= "Vector3" then
+		return false
+	end
+	local dir = target - head.Position
+	if dir.Magnitude < 0.5 then
+		return false
+	end
+	if dir.Magnitude > maxRange then
+		dir = dir.Unit * maxRange
+	end
+	local res = workspace:Raycast(head.Position, dir.Unit * (dir.Magnitude + 4), excludeParams({ char }))
+	if not res then
+		Net.Get("Notify"):FireClient(player, "Missed. Aim at a surface", "warn")
+		return false
+	end
+	local t = (res.Position - head.Position).Magnitude / 110
+	projectile(head.Position, res.Position, color, size, t)
+	task.delay(t, onLand, res)
+	return true
+end
+
+local function frameOnSurface(res)
+	local n = res.Normal
+	local perp = n:Cross(Vector3.xAxis)
+	if perp.Magnitude < 0.1 then
+		perp = n:Cross(Vector3.zAxis)
+	end
+	return CFrame.fromMatrix(res.Position + n * 0.1, n, perp.Unit)
+end
+
+handlers.FrostFlask = function(player, tool, root, payload, char)
+	return throwAt(player, char, root, payload, 90, Color3.fromRGB(170, 220, 255), 0.9, function(res)
+		local patch = Instance.new("Part")
+		patch.Name = "Frost"
+		patch.Shape = Enum.PartType.Cylinder
+		patch.Size = Vector3.new(0.3, 22, 22)
+		patch.CFrame = frameOnSurface(res)
+		patch.Material = Enum.Material.Ice
+		patch.Color = Color3.fromRGB(196, 230, 255)
+		patch.Transparency = 0.15
+		patch.Anchored = true
+		patch.CanCollide = false
+		patch.CanQuery = false
+		patch.CanTouch = false
+		patch:SetAttribute("Radius", 11)
+		CollectionService:AddTag(patch, "Frost")
+		local mist = Instance.new("ParticleEmitter")
+		mist.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		mist.Color = ColorSequence.new(Color3.fromRGB(220, 240, 255))
+		mist.Size = NumberSequence.new(0.2)
+		mist.Rate = 10
+		mist.Lifetime = NumberRange.new(1, 2)
+		mist.Speed = NumberRange.new(0.5, 1)
+		mist.Parent = patch
+		patch.Parent = workspace.RoundObjects
+		flash(res.Position, Color3.fromRGB(200, 235, 255), 3)
+		Debris:AddItem(patch, 35)
+	end)
+end
+
+handlers.SmokeBomb = function(player, tool, root, payload, char)
+	return throwAt(player, char, root, payload, 70, Color3.fromRGB(50, 52, 58), 0.8, function(res)
+		local core = Instance.new("Part")
+		core.Name = "Smoke"
+		core.Size = Vector3.new(24, 14, 24)
+		core.CFrame = CFrame.new(res.Position + Vector3.new(0, 5, 0))
+		core.Transparency = 1
+		core.Anchored = true
+		core.CanCollide = false
+		core.CanQuery = false
+		core.CanTouch = false
+		local smoke = Instance.new("ParticleEmitter")
+		smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		smoke.Color = ColorSequence.new(Color3.fromRGB(150, 148, 150), Color3.fromRGB(110, 108, 112))
+		smoke.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, 0.15), NumberSequenceKeypoint.new(0.8, 0.3), NumberSequenceKeypoint.new(1, 1) })
+		smoke.Size = NumberSequence.new(8, 16)
+		smoke.Rate = 40
+		smoke.Lifetime = NumberRange.new(4, 6)
+		smoke.Speed = NumberRange.new(1, 3)
+		smoke.SpreadAngle = Vector2.new(180, 180)
+		smoke.RotSpeed = NumberRange.new(-20, 20)
+		smoke.Shape = Enum.ParticleEmitterShape.Box
+		smoke.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+		smoke.Parent = core
+		core.Parent = workspace.RoundObjects
+		task.delay(12, function()
+			smoke.Enabled = false
+		end)
+		Debris:AddItem(core, 18)
+	end)
+end
+
+handlers.Bola = function(player, tool, root, payload, char)
+	local head = char:FindFirstChild("Head") or root
+	local target = payload.Target
+	if typeof(target) ~= "Vector3" then
+		return false
+	end
+	local dir = target - head.Position
+	if dir.Magnitude < 0.1 then
+		return false
+	end
+	dir = dir.Unit * 110
+	local res = workspace:Raycast(head.Position, dir, excludeParams({ char }))
+	local hitPos = if res then res.Position else head.Position + dir
+	local t = (hitPos - head.Position).Magnitude / 140
+	projectile(head.Position, hitPos, Color3.fromRGB(120, 90, 60), 1, t)
+	local victim = res and playerFromPart(res.Instance)
+	if victim then
+		task.delay(t, function()
+			Stats.Injure(victim, 4, "got tangled in a bola", player)
+			Net.Get("Stun"):FireClient(victim, 1.8)
+			Net.Get("Knockback"):FireClient(victim, Vector3.new(0, -12, 0), 0, false)
+			flash(hitPos, Color3.fromRGB(230, 200, 150), 1.5)
+			Net.Get("Notify"):FireClient(player, "Tangled " .. victim.DisplayName .. "!", "hit")
+		end)
+	end
+	return true
+end
+
+handlers.GrappleHook = function(player, tool, root, payload, char)
+	local head = char:FindFirstChild("Head") or root
+	local target = payload.Target
+	if typeof(target) ~= "Vector3" then
+		return false
+	end
+	local dir = target - head.Position
+	if dir.Magnitude < 4 then
+		return false
+	end
+	local res = workspace:Raycast(head.Position, dir.Unit * 72, excludeParams({ char }))
+	if not res or playerFromPart(res.Instance) then
+		Net.Get("Notify"):FireClient(player, "Nothing to hook onto (max 70 studs)", "warn")
+		return false
+	end
+	local dist = (res.Position - root.Position).Magnitude
+	-- rope visual
+	local rope = Instance.new("Part")
+	rope.Anchored = true
+	rope.CanCollide = false
+	rope.CanQuery = false
+	rope.CanTouch = false
+	rope.Material = Enum.Material.Fabric
+	rope.Color = Color3.fromRGB(184, 146, 92)
+	rope.Size = Vector3.new(0.25, 0.25, (res.Position - head.Position).Magnitude)
+	rope.CFrame = CFrame.lookAt((res.Position + head.Position) / 2, res.Position)
+	rope.Parent = workspace.Effects
+	Debris:AddItem(rope, 0.5)
+	local pull = (res.Position - root.Position).Unit * math.clamp(dist * 2, 45, 115) + Vector3.new(0, 18, 0)
+	Net.Get("Launch"):FireClient(player, pull)
+	return true
+end
+
 local function groundAhead(char, root, distance)
 	local origin = root.Position + flat(root.CFrame.LookVector) * distance + Vector3.new(0, 3, 0)
 	return workspace:Raycast(origin, Vector3.new(0, -14, 0), excludeParams({ char }))

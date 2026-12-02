@@ -278,6 +278,17 @@ function Atmosphere.Init()
 		pickups[m] = nil
 	end)
 
+	local scrolls = {}
+	for _, t in CollectionService:GetTagged("ScrollTexture") do
+		scrolls[t] = true
+	end
+	CollectionService:GetInstanceAddedSignal("ScrollTexture"):Connect(function(t)
+		scrolls[t] = true
+	end)
+	CollectionService:GetInstanceRemovedSignal("ScrollTexture"):Connect(function(t)
+		scrolls[t] = nil
+	end)
+
 	local checkTimer = 0
 	RunService.RenderStepped:Connect(function(dt)
 		local cam = workspace.CurrentCamera
@@ -292,6 +303,9 @@ function Atmosphere.Init()
 		local t = os.clock()
 		for light, base in flickerLights do
 			light.Brightness = base * (0.85 + 0.15 * math.noise(t * 3, base * 10))
+		end
+		for tex in scrolls do
+			tex.OffsetStudsV = -(t * 18) % 14
 		end
 		for model, data in pickups do
 			if model.Parent then
