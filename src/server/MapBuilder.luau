@@ -1,0 +1,465 @@
+--!nocheck
+-- Builds the island and the mountain out of smooth terrain from a seed.
+-- Same seed = same mountain. With Config.DailyMap the seed changes every 24h.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Zones = require(Shared.Zones)
+local Models = require(script.Parent.Models)
+
+local MapBuilder = {}
+
+local TAU = math.pi * 2
+
+local function getFolder(parent, name)
+	local f = parent:FindFirstChild(name)
+	if not f then
+		f = Instance.new("Folder")
+		f.Name = name
+		f.Parent = parent
+	end
+	return f
+end
+
+local function dirOf(angle)
+	return Vector3.new(math.cos(angle), 0, math.sin(angle))
+end
+
+function MapBuilder.Build(seed)
+	local rng = Random.new(seed)
+	local T = workspace.Terrain
+	local M = Config.Map
+	T:Clear()
+
+	-- Terrain palette
+	local colors = {
+		[Enum.Material.Grass] = Color3.fromRGB(104, 132, 64),
+		[Enum.Material.LeafyGrass] = Color3.fromRGB(66, 98, 50),
+		[Enum.Material.Sand] = Color3.fromRGB(222, 204, 160),
+		[Enum.Material.Sandstone] = Color3.fromRGB(196, 156, 116),
+		[Enum.Material.Limestone] = Color3.fromRGB(214, 196, 166),
+		[Enum.Material.Rock] = Color3.fromRGB(96, 100, 94),
+		[Enum.Material.Mud] = Color3.fromRGB(78, 64, 50),
+		[Enum.Material.Slate] = Color3.fromRGB(92, 98, 108),
+		[Enum.Material.Snow] = Color3.fromRGB(236, 242, 250),
+		[Enum.Material.Ice] = Color3.fromRGB(168, 206, 228),
+		[Enum.Material.Basalt] = Color3.fromRGB(48, 44, 46),
+		[Enum.Material.Ground] = Color3.fromRGB(92, 86, 84),
+		[Enum.Material.CrackedLava] = Color3.fromRGB(236, 104, 40),
+	}
+	for mat, color in colors do
+		pcall(function()
+			T:SetMaterialColor(mat, color)
+		end)
+	end
+	pcall(function()
+		T.WaterColor = Color3.fromRGB(28, 112, 122)
+		T.WaterReflectance = 0.6
+		T.WaterTransparency = 0.4
+		T.WaterWaveSize = 0.22
+		T.WaterWaveSpeed = 12
+	end)
+	pcall(function()
+		T.Decoration = true
+	end)
+	local clouds = T:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
+	clouds.Cover = 0.58
+	clouds.Density = 0.55
+	clouds.Color = Color3.fromRGB(255, 250, 245)
+	clouds.Parent = T
+
+	local mapFolder = getFolder(workspace, "Map")
+	mapFolder:ClearAllChildren()
+	local decor = getFolder(mapFolder, "Decor")
+	local hazards = getFolder(mapFolder, "Hazards")
+	local camps = getFolder(mapFolder, "Campfires")
+	getFolder(workspace, "Pickups")
+	getFolder(workspace, "RoundObjects")
+	getFolder(workspace, "Effects")
+
+	------------------------------------------------------------ Sea and island
+	local water = M.WaterLevel
+	T:FillBlock(CFrame.new(0, water - 18, 0), Vector3.new(2400, 36, 2400), Enum.Material.Water)
+	T:FillBlock(CFrame.new(0, water - 40, 0), Vector3.new(2400, 8, 2400), Enum.Material.Sand)
+	T:FillCylinder(CFrame.new(0, water - 20, 0), 40, 560, Enum.Material.Sand)
+	T:FillCylinder(CFrame.new(0, water - 18, 0), 40, 505, Enum.Material.Sand)
+	T:FillCylinder(CFrame.new(0, M.BaseY - 20, 0), 40, 470, Enum.Material.Sand)
+	T:FillCylinder(CFrame.new(0, M.BaseY - 1.5, 0), 3, 425, Enum.Material.Grass)
+	for i = 1, 40 do
+		local a = rng:NextNumber(0, TAU)
+		local r = rng:NextNumber(380, 480)
+		local p = dirOf(a) * r
+		T:FillBall(Vector3.new(p.X, M.BaseY - rng:NextNumber(4, 7), p.Z), rng:NextNumber(8, 16), Enum.Material.Sand)
+	end
+
+	------------------------------------------------------------ Mountain tiers
+	local tiers = {}
+	local prev = { Center = Vector3.zero, Radius = 470, Top = M.BaseY }
+	for i = 1, M.Tiers do
+		local t = i / M.Tiers
+		local top = M.BaseY + (M.PeakY - M.BaseY) * t
+		if i < M.Tiers then
+			top += rng:NextNumber(-7, 7)
+		end
+		local radius = 34 + 290 * (1 - t) ^ 0.85
+		local gap = prev.Radius - radius
+		local offMax = if i == 1 then 0 else math.max(0, gap * 0.45)
+		local center = prev.Center + dirOf(rng:NextNumber(0, TAU)) * rng:NextNumber(0, offMax)
+		local zone = Zones.GetZoneForY(top - 6)
+		local bottom = prev.Top - 12
+		local h = top - bottom
+		T:FillCylinder(CFrame.new(center.X, (top + bottom) / 2, center.Z), h, radius, zone.Wall)
+		T:FillCylinder(CFrame.new(center.X, top - 2, center.Z), 4, radius - 1.5, zone.Floor)
+		local tier = { Index = i, Center = center, Radius = radius, Top = top, Bottom = bottom, Zone = zone, PrevTop = prev.Top }
+		tiers[i] = tier
+		prev = tier
+	end
+
+	-- Wall detail: lumps (handholds), shelves (rest spots), alcoves and mounds
+	for i, tier in tiers do
+		local zone = tier.Zone
+		local wallH = tier.Top - tier.PrevTop
+		local circ = TAU * tier.Radius
+		local function wallMat()
+			if zone.Alt and rng:NextNumber() < zone.AltChance then
+				return zone.Alt
+			end
+			return zone.Wall
+		end
+		local lumps = math.clamp(math.floor(circ * wallH / 240), 24, 220)
+		for _ = 1, lumps do
+			local d = dirOf(rng:NextNumber(0, TAU))
+			local y = rng:NextNumber(tier.PrevTop - 2, tier.Top - 3)
+			local p = tier.Center + d * (tier.Radius + rng:NextNumber(-2.5, 1.5))
+			T:FillBall(Vector3.new(p.X, y, p.Z), rng:NextNumber(3.5, 9), wallMat())
+		end
+		local shelves = math.max(6, math.floor(circ / 40))
+		for _ = 1, shelves do
+			local a = rng:NextNumber(0, TAU)
+			local d = dirOf(a)
+			local y = rng:NextNumber(tier.PrevTop + 10, tier.Top - 9)
+			local p = tier.Center + d * (tier.Radius + 1.5)
+			local pos = Vector3.new(p.X, y, p.Z)
+			T:FillBlock(CFrame.lookAt(pos, pos + d), Vector3.new(rng:NextNumber(5, 9), 2.5, 5), zone.Wall)
+		end
+		for _ = 1, 2 do
+			local d = dirOf(rng:NextNumber(0, TAU))
+			local y = rng:NextNumber(tier.PrevTop + 8, tier.Top - 12)
+			local p = tier.Center + d * (tier.Radius - 1)
+			T:FillBall(Vector3.new(p.X, y, p.Z), 5.5, Enum.Material.Air)
+		end
+		if i > 1 then
+			for _ = 1, 2 do
+				local d = dirOf(rng:NextNumber(0, TAU))
+				local R = math.max(8, wallH * 0.7)
+				local p = tier.Center + d * (tier.Radius + R * 0.15)
+				T:FillBall(Vector3.new(p.X, tier.PrevTop - R * 0.3, p.Z), R, zone.Wall)
+			end
+		end
+	end
+
+	------------------------------------------------------------ Ledge sampling
+	local include = RaycastParams.new()
+	include.FilterType = Enum.RaycastFilterType.Include
+	include.FilterDescendantsInstances = { T }
+	include.IgnoreWater = true
+
+	local function ledgePoint(i, angle, frac)
+		local tier = tiers[i]
+		local nextT = tiers[i + 1]
+		local d = dirOf(angle)
+		local outer = tier.Center + d * (tier.Radius - 3)
+		local inner = if nextT then nextT.Center + d * (nextT.Radius + 4) else tier.Center
+		local p = inner:Lerp(outer, frac)
+		local res = workspace:Raycast(Vector3.new(p.X, tier.Top + 40, p.Z), Vector3.new(0, -90, 0), include)
+		if res and math.abs(res.Position.Y - tier.Top) < 14 and res.Normal.Y > 0.7 then
+			return res.Position, res.Normal
+		end
+		return nil
+	end
+
+	local function findLedge(i, tries, fracMin, fracMax, angle)
+		for _ = 1, tries do
+			local a = angle or rng:NextNumber(0, TAU)
+			if angle then
+				a += rng:NextNumber(-0.6, 0.6)
+			end
+			local p = ledgePoint(i, a, rng:NextNumber(fracMin, fracMax))
+			if p then
+				return p
+			end
+		end
+		return nil
+	end
+
+	local function islandPoint(rMin, rMax, avoidDock)
+		for _ = 1, 10 do
+			local a = rng:NextNumber(0, TAU)
+			local r = rng:NextNumber(rMin, rMax)
+			local p = dirOf(a) * r
+			if not (avoidDock and math.abs(p.X) < 26 and p.Z > 380) then
+				local res = workspace:Raycast(Vector3.new(p.X, M.BaseY + 60, p.Z), Vector3.new(0, -100, 0), include)
+				if res and res.Position.Y > water + 0.5 and res.Normal.Y > 0.6 then
+					return res.Position
+				end
+			end
+		end
+		return nil
+	end
+
+	------------------------------------------------------------ Floor patches
+	for i, tier in tiers do
+		local id = tier.Zone.Id
+		local patchMat = if id == "Shore" then Enum.Material.Sand elseif id == "Jungle" then Enum.Material.Mud elseif id == "Alpine" then Enum.Material.Glacier elseif id == "Caldera" then Enum.Material.CrackedLava else Enum.Material.Rock
+		for _ = 1, 4 do
+			local p = findLedge(i, 3, 0.2, 0.9)
+			if p then
+				T:FillBall(p - Vector3.new(0, 3, 0), rng:NextNumber(4, 8), patchMat)
+			end
+		end
+	end
+
+	------------------------------------------------------------ Campfires
+	local campfires = {}
+	local southAngle = math.pi / 2 -- +Z, towards the dock
+	local startCampPos = Vector3.new(0, M.BaseY, 452)
+	do
+		local res = workspace:Raycast(startCampPos + Vector3.new(0, 50, 0), Vector3.new(0, -100, 0), include)
+		if res then
+			startCampPos = res.Position
+		end
+		local m = Models.Campfire(startCampPos, rng, 0)
+		m.Parent = camps
+		table.insert(campfires, { Index = 0, Position = startCampPos, ZoneId = "Shore" })
+	end
+	for zi = 2, 4 do
+		local zone = Zones.List[zi]
+		for i, tier in tiers do
+			if tier.Zone.Id == zone.Id and i < #tiers then
+				local p = findLedge(i, 30, 0.35, 0.7, southAngle) or findLedge(i, 30, 0.3, 0.8)
+				if p then
+					local m = Models.Campfire(p, rng, #campfires)
+					m.Parent = camps
+					table.insert(campfires, { Index = #campfires, Position = p, ZoneId = zone.Id })
+				end
+				break
+			end
+		end
+	end
+
+	local function nearCampfire(p, r)
+		for _, c in campfires do
+			if (c.Position - p).Magnitude < r then
+				return true
+			end
+		end
+		return false
+	end
+
+	------------------------------------------------------------ Decor & hazards
+	for _ = 1, 46 do
+		local p = islandPoint(335, 478, true)
+		if p and not nearCampfire(p, 14) then
+			Models.Palm(p, rng).Parent = decor
+		end
+	end
+	for _ = 1, 18 do
+		local p = islandPoint(330, 420, true)
+		if p then
+			Models.Bush(p, rng).Parent = decor
+		end
+	end
+
+	local hazardSpots = { Caldera = {} }
+	for i, tier in tiers do
+		if i == #tiers then
+			continue
+		end
+		local id = tier.Zone.Id
+		local function spot(fmin, fmax)
+			local p = findLedge(i, 4, fmin or 0.15, fmax or 0.9)
+			if p and not nearCampfire(p, 12) then
+				return p
+			end
+			return nil
+		end
+		if id == "Shore" then
+			for _ = 1, 9 do
+				local p = spot()
+				if p then
+					Models.Palm(p, rng).Parent = decor
+				end
+			end
+			for _ = 1, 5 do
+				local p = spot()
+				if p then
+					Models.Bush(p, rng).Parent = decor
+				end
+			end
+		elseif id == "Jungle" then
+			for _ = 1, 8 do
+				local p = spot(0.3, 0.9)
+				if p then
+					Models.JungleTree(p, rng).Parent = decor
+				end
+			end
+			for _ = 1, 10 do
+				local p = spot()
+				if p then
+					Models.Bush(p, rng).Parent = decor
+				end
+			end
+			for _ = 1, 6 do
+				local p = spot(0.05, 0.4)
+				if p then
+					Models.Thorns(p, rng).Parent = hazards
+				end
+			end
+			-- thorns growing out of the cliff faces
+			for _ = 1, 7 do
+				local d = dirOf(rng:NextNumber(0, TAU))
+				local y = rng:NextNumber(tier.PrevTop + 6, tier.Top - 6)
+				local origin = tier.Center + d * (tier.Radius + 30)
+				local res = workspace:Raycast(Vector3.new(origin.X, y, origin.Z), -d * 50, include)
+				if res then
+					Models.Thorns(res.Position - res.Normal * 0.8, rng, res.Normal).Parent = hazards
+				end
+			end
+		elseif id == "Alpine" then
+			for _ = 1, 9 do
+				local p = spot(0.25, 0.9)
+				if p then
+					Models.Pine(p, rng, true).Parent = decor
+				end
+			end
+		elseif id == "Caldera" then
+			for _ = 1, 5 do
+				local p = spot()
+				if p then
+					Models.DeadTree(p, rng).Parent = decor
+				end
+			end
+			for _ = 1, 3 do
+				local p = spot(0.3, 0.8)
+				if p then
+					Models.LavaPool(p, rng).Parent = hazards
+				end
+			end
+			for _ = 1, 4 do
+				local p = spot()
+				if p then
+					table.insert(hazardSpots.Caldera, p)
+				end
+			end
+		end
+	end
+
+	------------------------------------------------------------ Item spots
+	local itemSpots = {}
+	for i, tier in tiers do
+		if i == #tiers then
+			continue
+		end
+		for _ = 1, 3 do
+			local p = findLedge(i, 4, 0.2, 0.85)
+			if p then
+				table.insert(itemSpots, { Position = p, ZoneId = tier.Zone.Id })
+			end
+		end
+	end
+	for _ = 1, 5 do
+		local a = southAngle + rng:NextNumber(-0.9, 0.9)
+		local p = dirOf(a) * rng:NextNumber(345, 420)
+		local res = workspace:Raycast(Vector3.new(p.X, M.BaseY + 60, p.Z), Vector3.new(0, -100, 0), include)
+		if res then
+			table.insert(itemSpots, { Position = res.Position, ZoneId = "Shore" })
+		end
+	end
+	local campSpots = {}
+	for _, c in campfires do
+		for k = 1, 2 do
+			local a = rng:NextNumber(0, TAU)
+			local p = c.Position + dirOf(a) * 7
+			local res = workspace:Raycast(p + Vector3.new(0, 10, 0), Vector3.new(0, -25, 0), include)
+			if res then
+				table.insert(campSpots, { Position = res.Position, ZoneId = c.ZoneId })
+			end
+		end
+	end
+
+	------------------------------------------------------------ Summit
+	local last = tiers[#tiers]
+	local summitPos = Vector3.new(last.Center.X, last.Top, last.Center.Z)
+	do
+		local res = workspace:Raycast(summitPos + Vector3.new(0, 60, 0), Vector3.new(0, -120, 0), include)
+		if res then
+			summitPos = res.Position
+		end
+		Models.Beacon(summitPos).Parent = mapFolder
+	end
+
+	------------------------------------------------------------ Start line & lobby
+	local startPoints = {}
+	for k = 0, 11 do
+		local x = (k - 5.5) * 5
+		local p = Vector3.new(x, M.BaseY + 40, 430)
+		local res = workspace:Raycast(p, Vector3.new(0, -80, 0), include)
+		local ground = if res then res.Position else Vector3.new(x, M.BaseY, 430)
+		local pos = ground + Vector3.new(0, 3.5, 0)
+		table.insert(startPoints, CFrame.lookAt(pos, pos + Vector3.new(0, 0, -1)))
+	end
+	-- start banner arch
+	do
+		local y = startPoints[1].Position.Y - 3.5
+		for _, x in { -32, 32 } do
+			Models.Beam(Vector3.new(x, y - 2, 434), Vector3.new(x, y + 14, 434), 1.4, { Material = Enum.Material.Wood, Color = Color3.fromRGB(90, 68, 50) }).Parent = decor
+		end
+		local banner = Models.Part({
+			Size = Vector3.new(60, 4, 0.3),
+			Position = Vector3.new(0, y + 12, 434),
+			Material = Enum.Material.Fabric,
+			Color = Color3.fromRGB(176, 48, 44),
+			CanCollide = false,
+		})
+		banner.Parent = decor
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = Enum.NormalId.Back
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		gui.PixelsPerStud = 30
+		gui.Parent = banner
+		local label = Instance.new("TextLabel")
+		label.BackgroundTransparency = 1
+		label.Size = UDim2.fromScale(1, 1)
+		label.Font = Enum.Font.Merriweather
+		label.TextScaled = true
+		label.Text = "THE CLIMB STARTS HERE"
+		label.TextColor3 = Color3.fromRGB(255, 230, 190)
+		label.Parent = gui
+		local gui2 = gui:Clone()
+		gui2.Face = Enum.NormalId.Front
+		gui2.Parent = banner
+	end
+
+	local dock, lobbySpawn = Models.Dock(470, 640, water + 3)
+	dock.Parent = mapFolder
+
+	ReplicatedStorage:SetAttribute("BaseY", M.BaseY)
+	ReplicatedStorage:SetAttribute("PeakY", summitPos.Y)
+
+	return {
+		Seed = seed,
+		Tiers = tiers,
+		Campfires = campfires,
+		StartPoints = startPoints,
+		LobbySpawn = lobbySpawn,
+		Summit = summitPos,
+		ItemSpots = itemSpots,
+		CampSpots = campSpots,
+		HazardSpots = hazardSpots,
+		WaterLevel = water,
+	}
+end
+
+return MapBuilder

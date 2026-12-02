@@ -1,0 +1,110 @@
+{
+ "roots": [
+  "ReplicatedStorage/Shared",
+  "ServerScriptService/Server",
+  "StarterPlayer/StarterPlayerScripts/Client",
+  "StarterPlayer/StarterCharacterScripts"
+ ],
+ "scripts": [
+  {
+   "path": "ReplicatedStorage/Shared/Config",
+   "class": "ModuleScript",
+   "file": "src/shared/Config.luau"
+  },
+  {
+   "path": "ReplicatedStorage/Shared/ItemDefs",
+   "class": "ModuleScript",
+   "file": "src/shared/ItemDefs.luau"
+  },
+  {
+   "path": "ReplicatedStorage/Shared/Net",
+   "class": "ModuleScript",
+   "file": "src/shared/Net.luau"
+  },
+  {
+   "path": "ReplicatedStorage/Shared/Zones",
+   "class": "ModuleScript",
+   "file": "src/shared/Zones.luau"
+  },
+  {
+   "path": "ServerScriptService/Server/Actions",
+   "class": "ModuleScript",
+   "file": "src/server/Actions.luau"
+  },
+  {
+   "path": "ServerScriptService/Server/Hazards",
+   "class": "ModuleScript",
+   "file": "src/server/Hazards.luau"
+  },
+  {
+   "path": "ServerScriptService/Server/ItemModels",
+   "class": "ModuleScript",
+   "file": "src/server/ItemModels.luau"
+  },
+  {
+   "path": "ServerScriptService/Server/Items",
+   "class": "ModuleScript",
+   "file": "src/server/Items.luau"
+  },
+  {
+   "path": "ServerScriptService/Server/Main",
+   "class": "Script",
+   "file": "src/server/Main.server.luau"
+  },
+  {
+   "path": "ServerScriptService/Server/MapBuilder",
+   "class": "ModuleScript",
+   "file": "src/server/MapBuilder.luau"
+  },
+  {
+   "path": "ServerScriptService/Server/Models",
+   "class": "ModuleScript",
+   "file": "src/server/Models.luau"
+  },
+  {
+   "path": "ServerScriptService/Server/Round",
+   "class": "ModuleScript",
+   "file": "src/server/Round.luau"
+  },
+  {
+   "path": "ServerScriptService/Server/Stats",
+   "class": "ModuleScript",
+   "file": "src/server/Stats.luau"
+  },
+  {
+   "path": "StarterPlayer/StarterPlayerScripts/Client/Atmosphere",
+   "class": "ModuleScript",
+   "file": "src/client/Atmosphere.luau"
+  },
+  {
+   "path": "StarterPlayer/StarterPlayerScripts/Client/CameraFX",
+   "class": "ModuleScript",
+   "file": "src/client/CameraFX.luau"
+  },
+  {
+   "path": "StarterPlayer/StarterPlayerScripts/Client/HUD",
+   "class": "ModuleScript",
+   "file": "src/client/HUD.luau"
+  },
+  {
+   "path": "StarterPlayer/StarterPlayerScripts/Client/Main",
+   "class": "LocalScript",
+   "file": "src/client/Main.client.luau"
+  },
+  {
+   "path": "StarterPlayer/StarterPlayerScripts/Client/Movement",
+   "class": "ModuleScript",
+   "file": "src/client/Movement.luau"
+  },
+  {
+   "path": "StarterPlayer/StarterPlayerScripts/Client/Tools",
+   "class": "ModuleScript",
+   "file": "src/client/Tools.luau"
+  },
+  {
+   "path": "StarterPlayer/StarterCharacterScripts/Health",
+   "class": "Script",
+   "file": "src/character/Health.server.luau"
+  }
+ ]
+}

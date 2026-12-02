@@ -1,0 +1,2 @@
+-- Replaces Roblox's default health regeneration script.
+-- In PVPEAK you heal with bandages, food and campfires instead.
