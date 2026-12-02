@@ -77,6 +77,11 @@
    "file": "src/client/Atmosphere.luau"
   },
   {
+   "path": "StarterPlayer/StarterPlayerScripts/Client/Birds",
+   "class": "ModuleScript",
+   "file": "src/client/Birds.luau"
+  },
+  {
    "path": "StarterPlayer/StarterPlayerScripts/Client/BodyCam",
    "class": "ModuleScript",
    "file": "src/client/BodyCam.luau"
@@ -90,6 +95,11 @@
    "path": "StarterPlayer/StarterPlayerScripts/Client/HUD",
    "class": "ModuleScript",
    "file": "src/client/HUD.luau"
+  },
+  {
+   "path": "StarterPlayer/StarterPlayerScripts/Client/Hotbar",
+   "class": "ModuleScript",
+   "file": "src/client/Hotbar.luau"
   },
   {
    "path": "StarterPlayer/StarterPlayerScripts/Client/Main",

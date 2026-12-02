@@ -232,6 +232,99 @@ function Models.Bush(pos, rng)
 	return model
 end
 
+function Models.Fern(pos, rng)
+	local model = Instance.new("Model")
+	model.Name = "Fern"
+	local color = vary(Color3.fromRGB(74, 120, 56), rng, 0.08)
+	for i = 1, rng:NextInteger(5, 8) do
+		local a = (i / 8) * math.pi * 2 + rng:NextNumber(-0.3, 0.3)
+		local len = rng:NextNumber(2.5, 4.5)
+		part({
+			Size = Vector3.new(0.9, 0.12, len),
+			CFrame = CFrame.new(pos) * CFrame.Angles(0, a, 0) * CFrame.Angles(math.rad(rng:NextNumber(20, 45)), 0, 0) * CFrame.new(0, 0, -len / 2),
+			Material = Enum.Material.Grass,
+			Color = color,
+			CanCollide = false,
+			CastShadow = false,
+		}).Parent = model
+	end
+	return model
+end
+
+-- A small abandoned camp: crate, tarp and lantern. Loot spawns around it each round.
+function Models.LootCache(pos, rng, facing)
+	local model = Instance.new("Model")
+	model.Name = "LootCache"
+	local base = CFrame.new(pos) * CFrame.Angles(0, facing or rng:NextNumber(0, math.pi * 2), 0)
+	local crate = part({
+		Size = Vector3.new(3, 2.4, 2.4),
+		CFrame = base * CFrame.new(0, 1.15, 0) * CFrame.Angles(0, rng:NextNumber(-0.3, 0.3), 0),
+		Material = Enum.Material.WoodPlanks,
+		Color = Color3.fromRGB(140, 104, 66),
+	})
+	crate.Parent = model
+	for _, x in { -1.1, 1.1 } do
+		part({ Size = Vector3.new(0.25, 2.5, 2.5), CFrame = crate.CFrame * CFrame.new(x, 0, 0), Material = Enum.Material.Metal, Color = Color3.fromRGB(70, 66, 62), CanCollide = false }).Parent = model
+	end
+	-- tarp lean-to
+	wedge({
+		Size = Vector3.new(5, 3.4, 4),
+		CFrame = base * CFrame.new(0, 1.7, 3.2) * CFrame.Angles(0, math.pi, 0),
+		Material = Enum.Material.Fabric,
+		Color = vary(Color3.fromRGB(150, 70, 50), rng, 0.1),
+		CanCollide = false,
+	}).Parent = model
+	-- small sack
+	part({ Shape = Enum.PartType.Ball, Size = Vector3.new(1.6, 1.3, 1.6), CFrame = base * CFrame.new(2.4, 0.6, 0.6), Material = Enum.Material.Fabric, Color = Color3.fromRGB(176, 150, 110) }).Parent = model
+	-- lantern on the crate
+	local lamp = part({ Size = Vector3.new(0.6, 0.8, 0.6), CFrame = crate.CFrame * CFrame.new(0.6, 1.6, 0), Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 196, 120), CanCollide = false })
+	lamp.Parent = model
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 180, 110)
+	light.Range = 16
+	light.Brightness = 1.6
+	light.Shadows = true
+	light.Parent = lamp
+	CollectionService:AddTag(light, "FlickerLight")
+	return model
+end
+
+function Models.LilyPad(pos, rng)
+	local s = rng:NextNumber(1.6, 2.8)
+	local pad = part({
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.12, s, s),
+		CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90)),
+		Material = Enum.Material.Grass,
+		Color = Color3.fromRGB(80, 140, 60),
+		CanCollide = false,
+		CastShadow = false,
+	})
+	if rng:NextNumber() < 0.3 then
+		local flower = part({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.6, 0.4, 0.6), Position = pos + Vector3.new(0, 0.2, 0), Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(250, 200, 230), CanCollide = false })
+		flower.Parent = pad
+	end
+	return pad
+end
+
+function Models.Reeds(pos, rng)
+	local model = Instance.new("Model")
+	model.Name = "Reeds"
+	for i = 1, rng:NextInteger(5, 9) do
+		local p = pos + Vector3.new(rng:NextNumber(-1.2, 1.2), 0, rng:NextNumber(-1.2, 1.2))
+		local h = rng:NextNumber(2, 4)
+		part({
+			Size = Vector3.new(0.15, h, 0.15),
+			CFrame = CFrame.new(p + Vector3.new(0, h / 2 - 0.3, 0)) * CFrame.Angles(rng:NextNumber(-0.15, 0.15), 0, rng:NextNumber(-0.15, 0.15)),
+			Material = Enum.Material.Grass,
+			Color = Color3.fromRGB(110, 140, 70),
+			CanCollide = false,
+			CastShadow = false,
+		}).Parent = model
+	end
+	return model
+end
+
 ------------------------------------------------------------------ Hazards
 
 function Models.Thorns(pos, rng, normal)

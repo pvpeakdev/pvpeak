@@ -29,6 +29,7 @@ print(string.format("[PVPEAK] Mountain #%d built in %.1fs", seed, os.clock() - t
 
 Stats.Init(map)
 Items.Init(map)
+Items.ResetRound() -- loot is out from the start so you can explore during intermission
 Actions.Init()
 Hazards.Init(map)
 Round.Init(map)

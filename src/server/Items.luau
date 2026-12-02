@@ -23,6 +23,11 @@ local LOOT = {
 	Caldera = { EnergyDrink = 3, Boulder = 3, GaleHorn = 3, Bandage = 3, TrailBar = 2, GreaseJar = 2, BearTrap = 2, Piton = 2, GrappleHook = 2, SmokeBomb = 2, Bola = 2, FrostFlask = 1 },
 	Summit = { EnergyDrink = 1 },
 }
+-- Loot caches (jungle camps and cave stashes) hold the good stuff
+local CACHE_LOOT = {
+	Slingshot = 3, Bola = 3, IcePick = 2, GrappleHook = 2, Rope = 3, Piton = 3, GreaseJar = 2,
+	SlickPeel = 2, BearTrap = 2, SmokeBomb = 2, TrailBar = 3, Bandage = 2, EnergyDrink = 1, GaleHorn = 1,
+}
 local CAMP_LOOT = {
 	Shore = { Berries = 1, TrailBar = 1 },
 	Jungle = { Berries = 2, Bandage = 1, TrailBar = 1 },
@@ -163,9 +168,35 @@ function Items.SpawnPickup(id, position)
 
 	local light = Instance.new("PointLight")
 	light.Color = color
-	light.Range = 9
-	light.Brightness = 1.2
+	light.Range = 12
+	light.Brightness = 1.6
 	light.Parent = ring
+
+	-- a soft pillar of light and rising sparkles so loot is easy to spot from a distance
+	local pillar = Instance.new("Part")
+	pillar.Name = "Glow"
+	pillar.Size = Vector3.new(0.5, 10, 0.5)
+	pillar.CFrame = CFrame.new(position + Vector3.new(0, 5, 0))
+	pillar.Material = Enum.Material.Neon
+	pillar.Color = color
+	pillar.Transparency = 0.82
+	pillar.Anchored = true
+	pillar.CanCollide = false
+	pillar.CanQuery = false
+	pillar.CanTouch = false
+	pillar.CastShadow = false
+	pillar.Parent = model
+	local sparkle = Instance.new("ParticleEmitter")
+	sparkle.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparkle.Color = ColorSequence.new(color)
+	sparkle.LightEmission = 1
+	sparkle.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
+	sparkle.Rate = 6
+	sparkle.Lifetime = NumberRange.new(1.2, 2)
+	sparkle.Speed = NumberRange.new(2, 4)
+	sparkle.SpreadAngle = Vector2.new(12, 12)
+	sparkle.EmissionDirection = Enum.NormalId.Top
+	sparkle.Parent = pillar
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Take"
@@ -198,6 +229,17 @@ function Items.ResetRound()
 	for _, spot in map.CampSpots do
 		local loot = CAMP_LOOT[spot.ZoneId] or CAMP_LOOT.Shore
 		Items.SpawnPickup(pick(loot, rng), spot.Position)
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { workspace.Terrain }
+	for _, cache in map.CacheSpots or {} do
+		for k = 1, cache.Count do
+			local a = (k / cache.Count) * math.pi * 2 + rng:NextNumber(-0.4, 0.4)
+			local p = cache.Position + Vector3.new(math.cos(a) * 4, 0, math.sin(a) * 4)
+			local res = workspace:Raycast(p + Vector3.new(0, 4, 0), Vector3.new(0, -10, 0), params)
+			Items.SpawnPickup(pick(CACHE_LOOT, rng), if res then res.Position else cache.Position)
+		end
 	end
 end
 

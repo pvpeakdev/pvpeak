@@ -89,9 +89,40 @@ function MapBuilder.Build(seed)
 	T:FillCylinder(CFrame.new(0, M.BaseY - 1.5, 0), 3, 425, Enum.Material.Grass)
 	for i = 1, 40 do
 		local a = rng:NextNumber(0, TAU)
-		local r = rng:NextNumber(380, 480)
+		local r = rng:NextNumber(430, 485)
 		local p = dirOf(a) * r
 		T:FillBall(Vector3.new(p.X, M.BaseY - rng:NextNumber(4, 7), p.Z), rng:NextNumber(8, 16), Enum.Material.Sand)
+	end
+	-- jungle ring around the foot of the mountain (the beach stays outside it)
+	T:FillCylinder(CFrame.new(0, M.BaseY - 1.5, 0), 3, 402, Enum.Material.LeafyGrass)
+	for _ = 1, 30 do
+		local p = dirOf(rng:NextNumber(0, TAU)) * rng:NextNumber(330, 395)
+		T:FillBall(Vector3.new(p.X, M.BaseY - 4, p.Z), rng:NextNumber(5, 9), Enum.Material.Mud)
+		T:FillBall(Vector3.new(p.X, M.BaseY - 3.5, p.Z), rng:NextNumber(4, 7), Enum.Material.LeafyGrass)
+	end
+	-- dirt trail from the start line to the cliffs
+	T:FillBlock(CFrame.new(0, M.BaseY - 1.5, 372), Vector3.new(8, 3, 110), Enum.Material.Mud)
+	-- shallow ponds
+	local ponds = {}
+	for _ = 1, 30 do
+		if #ponds >= 7 then
+			break
+		end
+		local a = rng:NextNumber(0, TAU)
+		local p = dirOf(a) * rng:NextNumber(340, 392)
+		local r = rng:NextNumber(9, 15)
+		local ok = math.abs(p.X) > r + 8 or p.Z < 0
+		for _, other in ponds do
+			if (other.Center - p).Magnitude < other.Radius + r + 12 then
+				ok = false
+			end
+		end
+		if ok then
+			T:FillCylinder(CFrame.new(p.X, M.BaseY - 1, p.Z), 5, r + 2, Enum.Material.Air)
+			T:FillCylinder(CFrame.new(p.X, M.BaseY - 4.5, p.Z), 2, r + 3, Enum.Material.Mud)
+			T:FillCylinder(CFrame.new(p.X, M.BaseY - 2.4, p.Z), 2.2, r, Enum.Material.Water)
+			table.insert(ponds, { Center = Vector3.new(p.X, M.BaseY - 1.3, p.Z), Radius = r })
+		end
 	end
 
 	------------------------------------------------------------ Mountain tiers
@@ -175,18 +206,31 @@ function MapBuilder.Build(seed)
 			local pos = Vector3.new(p.X, tier.Top - 3.5, p.Z)
 			T:FillBlock(CFrame.lookAt(pos, pos + d), Vector3.new(rng:NextNumber(10, 16), 4, 8), zone.Wall)
 		end
-		-- chimney: a hidden tunnel carved up through the cliff (sheltered from slingshots)
-		if rng:NextNumber() < 0.7 then
+		-- small cave at the foot of the cliff: either a loot stash or a hidden passage up
+		if rng:NextNumber() < 0.3 then
 			local d = dirOf(rng:NextNumber(0, TAU))
-			local p0 = tier.Center + d * (tier.Radius + 1)
-			local p1 = tier.Center + d * (tier.Radius - 7)
-			local from = Vector3.new(p0.X, tier.PrevTop + 4, p0.Z)
-			local to = Vector3.new(p1.X, tier.Top + 2, p1.Z)
-			local steps = math.ceil((to - from).Magnitude / 2.5)
-			for k = 0, steps do
-				T:FillBall(from:Lerp(to, k / steps), 3.6, Enum.Material.Air)
+			local y = tier.PrevTop + 4
+			local m = tier.Center + d * (tier.Radius + 2)
+			local b = tier.Center + d * (tier.Radius - 10)
+			local mouth = Vector3.new(m.X, y, m.Z)
+			local back = Vector3.new(b.X, y, b.Z)
+			for k = 0, 6 do
+				T:FillBall(mouth:Lerp(back, k / 6), 4.2, Enum.Material.Air)
 			end
-			table.insert(chimneys, { Bottom = from + d * 3, Tier = i })
+			T:FillBall(back + Vector3.new(0, 1.5, 0), 6.5, Enum.Material.Air)
+			local floorCenter = mouth:Lerp(back, 0.65) - Vector3.new(0, 5, 0)
+			T:FillBlock(CFrame.lookAt(floorCenter, floorCenter + d), Vector3.new(9, 2, 24), zone.Wall)
+			local passage = rng:NextNumber() < 0.5
+			if passage then
+				local top = tier.Center + d * (tier.Radius - 6)
+				local to = Vector3.new(top.X, tier.Top + 2, top.Z)
+				local from = back + Vector3.new(0, 3, 0)
+				local steps = math.ceil((to - from).Magnitude / 2.5)
+				for k = 0, steps do
+					T:FillBall(from:Lerp(to, k / steps), 3.4, Enum.Material.Air)
+				end
+			end
+			table.insert(chimneys, { Mouth = mouth, Back = back, Dir = d, Passage = passage, Tier = i })
 		end
 		-- rock spire next to the cliff, linked to the ledge above by a rope bridge
 		if i % 2 == 0 and rng:NextNumber() < 0.75 then
@@ -303,16 +347,77 @@ function MapBuilder.Build(seed)
 	end
 
 	------------------------------------------------------------ Decor & hazards
-	for _ = 1, 46 do
-		local p = islandPoint(335, 478, true)
+	local function nearPond(p, margin)
+		for _, pond in ponds do
+			if (Vector3.new(p.X, 0, p.Z) - Vector3.new(pond.Center.X, 0, pond.Center.Z)).Magnitude < pond.Radius + margin then
+				return true
+			end
+		end
+		return false
+	end
+	local function onTrail(p)
+		return math.abs(p.X) < 9 and p.Z > 315 and p.Z < 430
+	end
+	-- beach palms
+	for _ = 1, 40 do
+		local p = islandPoint(428, 484, true)
 		if p and not nearCampfire(p, 14) then
 			Models.Palm(p, rng).Parent = decor
 		end
 	end
-	for _ = 1, 18 do
-		local p = islandPoint(330, 420, true)
-		if p then
+	-- jungle ring
+	for _ = 1, 34 do
+		local p = islandPoint(332, 398, false)
+		if p and not nearPond(p, 4) and not onTrail(p) then
+			Models.JungleTree(p, rng).Parent = decor
+		end
+	end
+	for _ = 1, 45 do
+		local p = islandPoint(330, 420, false)
+		if p and not onTrail(p) then
 			Models.Bush(p, rng).Parent = decor
+		end
+	end
+	for _ = 1, 60 do
+		local p = islandPoint(330, 410, false)
+		if p and not onTrail(p) then
+			Models.Fern(p, rng).Parent = decor
+		end
+	end
+	for _ = 1, 8 do
+		local p = islandPoint(330, 390, false)
+		if p then
+			Models.GlowMushrooms(p, rng).Parent = decor
+		end
+	end
+	for _, pond in ponds do
+		for _ = 1, rng:NextInteger(3, 6) do
+			local a = rng:NextNumber(0, TAU)
+			Models.LilyPad(pond.Center + dirOf(a) * rng:NextNumber(0, pond.Radius - 2), rng).Parent = decor
+		end
+		for _ = 1, rng:NextInteger(2, 4) do
+			local a = rng:NextNumber(0, TAU)
+			Models.Reeds(pond.Center + dirOf(a) * (pond.Radius - 0.5) - Vector3.new(0, 0.6, 0), rng).Parent = decor
+		end
+	end
+	-- loot caches hidden in the jungle ring
+	local cacheSpots = {}
+	for _ = 1, 30 do
+		if #cacheSpots >= 7 then
+			break
+		end
+		local p = islandPoint(335, 395, false)
+		if p and not nearPond(p, 6) and not onTrail(p) then
+			local tooClose = false
+			for _, c in cacheSpots do
+				if (c.Position - p).Magnitude < 60 then
+					tooClose = true
+				end
+			end
+			if not tooClose then
+				Models.LootCache(p, rng).Parent = decor
+				table.insert(cacheSpots, { Position = p, Count = 3 })
+			end
 		end
 	end
 
@@ -469,10 +574,19 @@ function MapBuilder.Build(seed)
 		local to = if res then res.Position else Vector3.new(ledge.X, tier.Top, ledge.Z)
 		Models.Bridge(from + Vector3.new(0, 0.2, 0), to + Vector3.new(0, 0.2, 0)).Parent = decor
 	end
-	for _, ch in chimneys do
-		local res = workspace:Raycast(ch.Bottom + Vector3.new(0, 10, 0), Vector3.new(0, -30, 0), include)
+	for _, cave in chimneys do
+		local outside = cave.Mouth + cave.Dir * 5
+		local res = workspace:Raycast(outside + Vector3.new(0, 10, 0), Vector3.new(0, -30, 0), include)
 		if res then
-			Models.Lantern(res.Position).Parent = decor
+			Models.Lantern(res.Position + cave.Dir:Cross(Vector3.yAxis) * 4).Parent = decor
+		end
+		local inside = workspace:Raycast(cave.Back + Vector3.new(0, 4, 0), Vector3.new(0, -16, 0), include)
+		if inside then
+			Models.Crystals(inside.Position - cave.Dir * 4 + cave.Dir:Cross(Vector3.yAxis) * 3, rng).Parent = decor
+			if not cave.Passage then
+				table.insert(cacheSpots, { Position = inside.Position, Count = 2 })
+				Models.LootCache(inside.Position - cave.Dir * 1.5, rng, math.atan2(cave.Dir.X, cave.Dir.Z)).Parent = decor
+			end
 		end
 	end
 	local function wallFace(tier, angle, y)
@@ -551,6 +665,7 @@ function MapBuilder.Build(seed)
 		Summit = summitPos,
 		ItemSpots = itemSpots,
 		CampSpots = campSpots,
+		CacheSpots = cacheSpots,
 		HazardSpots = hazardSpots,
 		WaterLevel = water,
 	}
