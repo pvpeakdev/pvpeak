@@ -45,6 +45,42 @@ local function vary(color, rng, amount)
 	return Color3.fromHSV(h, s, math.clamp(v + rng:NextNumber(-amount, amount), 0, 1))
 end
 
+-- A rock made of a few overlapping, randomly tilted blocks: reads as a faceted natural stone.
+function Models.Rock(pos, rng, size, color, material)
+	local model = Instance.new("Model")
+	model.Name = "Rock"
+	color = color or Color3.fromRGB(110, 108, 104)
+	material = material or Enum.Material.Slate
+	for i = 1, rng:NextInteger(2, 4) do
+		local s = size * rng:NextNumber(0.55, 1)
+		local props = {
+			Size = Vector3.new(s * rng:NextNumber(0.8, 1.35), s * rng:NextNumber(0.45, 0.85), s * rng:NextNumber(0.8, 1.35)),
+			CFrame = CFrame.new(pos + Vector3.new(rng:NextNumber(-0.35, 0.35) * size, s * 0.15 - size * 0.12, rng:NextNumber(-0.35, 0.35) * size))
+				* CFrame.Angles(rng:NextNumber(-0.45, 0.45), rng:NextNumber(0, math.pi * 2), rng:NextNumber(-0.45, 0.45)),
+			Material = material,
+			Color = vary(color, rng, 0.05),
+		}
+		local p = if i > 1 and rng:NextNumber() < 0.4 then wedge(props) else part(props)
+		p.Parent = model
+	end
+	return model
+end
+
+-- A clump of leaves made of tilted blocks (instead of a ball)
+local function clump(model, center, size, color, rng, material)
+	for _ = 1, rng:NextInteger(3, 5) do
+		local s = size * rng:NextNumber(0.5, 0.85)
+		part({
+			Size = Vector3.new(s, s * rng:NextNumber(0.5, 0.75), s),
+			CFrame = CFrame.new(center + Vector3.new(rng:NextNumber(-0.35, 0.35) * size, rng:NextNumber(-0.15, 0.2) * size, rng:NextNumber(-0.35, 0.35) * size))
+				* CFrame.Angles(rng:NextNumber(-0.6, 0.6), rng:NextNumber(0, math.pi * 2), rng:NextNumber(-0.6, 0.6)),
+			Material = material or Enum.Material.Grass,
+			Color = vary(color, rng, 0.05),
+			CanCollide = false,
+		}).Parent = model
+	end
+end
+
 ------------------------------------------------------------------ Trees
 
 function Models.Palm(pos, rng)
@@ -120,17 +156,15 @@ function Models.JungleTree(pos, rng)
 	end
 	-- canopy
 	local leaf = vary(Color3.fromRGB(52, 98, 48), rng, 0.07)
-	for i = 1, rng:NextInteger(4, 6) do
+	for i = 1, rng:NextInteger(3, 5) do
 		local off = Vector3.new(rng:NextNumber(-7, 7), rng:NextNumber(-2, 4), rng:NextNumber(-7, 7))
-		local s = rng:NextNumber(12, 20)
-		part({
-			Shape = Enum.PartType.Ball,
-			Size = Vector3.new(s, s * 0.7, s),
-			Position = top + off,
-			Material = Enum.Material.Grass,
-			Color = vary(leaf, rng, 0.05),
-			CanCollide = false,
-		}).Parent = model
+		clump(model, top + off, rng:NextNumber(10, 15), leaf, rng)
+	end
+	-- a few branches reaching out to the leaf clumps
+	for i = 1, 3 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local from = top - Vector3.new(0, rng:NextNumber(3, 8), 0)
+		beam(from, from + Vector3.new(math.cos(a) * 6, rng:NextNumber(2, 4), math.sin(a) * 6), thick * 0.35, { Material = Enum.Material.Wood, Color = trunkColor, CanCollide = false }).Parent = model
 	end
 	-- vines
 	for i = 1, rng:NextInteger(3, 6) do
@@ -218,17 +252,8 @@ function Models.Bush(pos, rng)
 	local model = Instance.new("Model")
 	model.Name = "Bush"
 	local color = vary(Color3.fromRGB(60, 108, 52), rng, 0.08)
-	for i = 1, rng:NextInteger(2, 4) do
-		local s = rng:NextNumber(3, 6)
-		part({
-			Shape = Enum.PartType.Ball,
-			Size = Vector3.new(s, s * 0.75, s),
-			Position = pos + Vector3.new(rng:NextNumber(-2, 2), s * 0.25, rng:NextNumber(-2, 2)),
-			Material = Enum.Material.Grass,
-			Color = color,
-			CanCollide = false,
-		}).Parent = model
-	end
+	local s = rng:NextNumber(3.5, 6)
+	clump(model, pos + Vector3.new(0, s * 0.3, 0), s, color, rng)
 	return model
 end
 
@@ -335,12 +360,17 @@ function Models.Thorns(pos, rng, normal)
 		Shape = Enum.PartType.Ball,
 		Size = Vector3.new(5, 4, 5),
 		Position = pos + normal * 1.2,
-		Material = Enum.Material.Grass,
-		Color = Color3.fromRGB(58, 64, 40),
+		Transparency = 1,
 		CanCollide = false,
 	})
 	core.Name = "Core"
 	core.Parent = model
+	clump(model, core.Position, 4.5, Color3.fromRGB(62, 66, 40), rng)
+	for _, p in model:GetChildren() do
+		if p ~= core and p:IsA("BasePart") then
+			p.CanTouch = false
+		end
+	end
 	for i = 1, 12 do
 		local dir = (Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(-0.3, 1), rng:NextNumber(-1, 1)) + normal * 0.6).Unit
 		local from = core.Position + dir * 1.6
@@ -564,42 +594,90 @@ end
 function Models.Campfire(pos, rng, index)
 	local model = Instance.new("Model")
 	model.Name = "Campfire_" .. tostring(index)
-	for i = 1, 9 do
-		local a = (i / 9) * math.pi * 2
+
+	-- ash bed with glowing embers
+	part({
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.3, 4.6, 4.6),
+		CFrame = CFrame.new(pos + Vector3.new(0, 0.05, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Material = Enum.Material.Ground,
+		Color = Color3.fromRGB(46, 42, 40),
+		CanCollide = false,
+	}).Parent = model
+	for _ = 1, 10 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local r = rng:NextNumber(0, 1.5)
 		part({
-			Shape = Enum.PartType.Ball,
-			Size = Vector3.new(1.4, 1, 1.4) * rng:NextNumber(0.9, 1.3),
-			Position = pos + Vector3.new(math.cos(a) * 2.6, 0.3, math.sin(a) * 2.6),
-			Material = Enum.Material.Slate,
-			Color = Color3.fromRGB(90, 88, 86),
+			Size = Vector3.new(rng:NextNumber(0.25, 0.5), 0.18, rng:NextNumber(0.25, 0.5)),
+			CFrame = CFrame.new(pos + Vector3.new(math.cos(a) * r, 0.22, math.sin(a) * r)) * CFrame.Angles(0, rng:NextNumber(0, 3), 0),
+			Material = Enum.Material.Neon,
+			Color = Color3.fromRGB(255, rng:NextInteger(80, 140), 30),
+			CanCollide = false,
+			CastShadow = false,
 		}).Parent = model
 	end
-	for i = 1, 3 do
-		local a = (i / 3) * math.pi * 2
-		beam(
-			pos + Vector3.new(math.cos(a) * 1.8, 0.2, math.sin(a) * 1.8),
-			pos + Vector3.new(-math.cos(a) * 0.4, 1.6, -math.sin(a) * 0.4),
-			0.6,
-			{ Material = Enum.Material.Wood, Color = Color3.fromRGB(70, 48, 34), CanCollide = false }
-		).Parent = model
+
+	-- ring of rough stones
+	local stones = rng:NextInteger(9, 11)
+	for i = 1, stones do
+		local a = (i / stones) * math.pi * 2 + rng:NextNumber(-0.12, 0.12)
+		Models.Rock(pos + Vector3.new(math.cos(a) * 2.7, 0.2, math.sin(a) * 2.7), rng, rng:NextNumber(0.8, 1.15), Color3.fromRGB(104, 100, 96), Enum.Material.Slate).Parent = model
 	end
+
+	-- teepee of split logs, charred where they meet the fire
+	local logs = 6
+	for i = 1, logs do
+		local a = (i / logs) * math.pi * 2 + rng:NextNumber(-0.2, 0.2)
+		local foot = pos + Vector3.new(math.cos(a) * 1.5, 0.15, math.sin(a) * 1.5)
+		local apex = pos + Vector3.new(math.cos(a) * 0.15, 2.1, math.sin(a) * 0.15)
+		beam(foot, foot:Lerp(apex, 0.6), 0.36, { Material = Enum.Material.Wood, Color = vary(Color3.fromRGB(96, 68, 46), rng, 0.04), CanCollide = false }).Parent = model
+		beam(foot:Lerp(apex, 0.6), apex, 0.32, { Material = Enum.Material.Wood, Color = Color3.fromRGB(34, 28, 26), CanCollide = false }).Parent = model
+	end
+
+	-- flames are particles: layered, flickering and lit
 	local core = part({
-		Size = Vector3.new(1, 1, 1),
-		Position = pos + Vector3.new(0, 1.2, 0),
+		Size = Vector3.new(1.4, 0.4, 1.4),
+		Position = pos + Vector3.new(0, 0.6, 0),
 		Transparency = 1,
 		CanCollide = false,
 		CanQuery = false,
 	})
 	core.Name = "FireCore"
 	core.Parent = model
-	local fire = Instance.new("Fire")
-	fire.Size = 5
-	fire.Heat = 9
-	fire.Color = Color3.fromRGB(255, 150, 60)
-	fire.SecondaryColor = Color3.fromRGB(255, 70, 20)
-	fire.Parent = core
+	local FIRE = "rbxasset://textures/particles/fire_main.dds"
+	local flames = Instance.new("ParticleEmitter")
+	flames.Name = "Flames"
+	flames.Texture = FIRE
+	flames.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 214, 120)),
+		ColorSequenceKeypoint.new(0.4, Color3.fromRGB(255, 130, 40)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(180, 40, 20)),
+	})
+	flames.LightEmission = 1
+	flames.LightInfluence = 0
+	flames.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.5), NumberSequenceKeypoint.new(0.5, 1.1), NumberSequenceKeypoint.new(1, 0.15) })
+	flames.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(0.6, 0.45), NumberSequenceKeypoint.new(1, 1) })
+	flames.Lifetime = NumberRange.new(0.6, 1.1)
+	flames.Rate = 45
+	flames.Speed = NumberRange.new(2.5, 4.5)
+	flames.SpreadAngle = Vector2.new(10, 10)
+	flames.Acceleration = Vector3.new(0, 3, 0)
+	flames.Rotation = NumberRange.new(0, 360)
+	flames.RotSpeed = NumberRange.new(-50, 50)
+	flames.Shape = Enum.ParticleEmitterShape.Box
+	flames.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	flames.Parent = core
+	local inner = flames:Clone()
+	inner.Name = "Core"
+	inner.Color = ColorSequence.new(Color3.fromRGB(255, 244, 200), Color3.fromRGB(255, 170, 70))
+	inner.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 0.1) })
+	inner.Lifetime = NumberRange.new(0.35, 0.6)
+	inner.Rate = 30
+	inner.Speed = NumberRange.new(1.5, 3)
+	inner.Parent = core
+
 	local light = Instance.new("PointLight")
-	light.Color = Color3.fromRGB(255, 168, 92)
+	light.Color = Color3.fromRGB(255, 160, 80)
 	light.Range = 26
 	light.Brightness = 2.4
 	light.Shadows = true
@@ -609,29 +687,36 @@ function Models.Campfire(pos, rng, index)
 	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 	sparks.Color = ColorSequence.new(Color3.fromRGB(255, 190, 90), Color3.fromRGB(255, 90, 30))
 	sparks.LightEmission = 1
-	sparks.Size = NumberSequence.new(0.2, 0.05)
-	sparks.Rate = 8
+	sparks.Size = NumberSequence.new(0.15, 0.03)
+	sparks.Rate = 6
 	sparks.Lifetime = NumberRange.new(1.5, 3)
 	sparks.Speed = NumberRange.new(4, 8)
 	sparks.SpreadAngle = Vector2.new(25, 25)
-	sparks.Acceleration = Vector3.new(0, 3, 0)
+	sparks.Acceleration = Vector3.new(0.6, 2, 0)
 	sparks.Parent = core
 	local smoke = Instance.new("ParticleEmitter")
 	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
-	smoke.Color = ColorSequence.new(Color3.fromRGB(120, 116, 112))
-	smoke.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.2, 0.75), NumberSequenceKeypoint.new(1, 1) })
-	smoke.Size = NumberSequence.new(2, 8)
+	smoke.Color = ColorSequence.new(Color3.fromRGB(110, 106, 102))
+	smoke.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.25, 0.8), NumberSequenceKeypoint.new(1, 1) })
+	smoke.Size = NumberSequence.new(2, 9)
 	smoke.Rate = 3
 	smoke.Lifetime = NumberRange.new(5, 8)
-	smoke.Speed = NumberRange.new(4, 7)
+	smoke.Speed = NumberRange.new(3, 6)
+	smoke.Acceleration = Vector3.new(0.8, 0, 0)
 	smoke.Parent = core
-	-- seating logs
-	for i = 1, 2 do
-		local a = rng:NextNumber(0, math.pi * 2)
-		local c = pos + Vector3.new(math.cos(a) * 6, 0.6, math.sin(a) * 6)
-		local side = Vector3.new(-math.sin(a), 0, math.cos(a)) * 2.6
-		beam(c - side, c + side, 1.3, { Material = Enum.Material.Wood, Color = Color3.fromRGB(96, 70, 50) }).Parent = model
+
+	-- somewhere to sit: a stone seat and a cut log with pale end rings
+	local seatA = rng:NextNumber(0, math.pi * 2)
+	Models.Rock(pos + Vector3.new(math.cos(seatA) * 6, 0.3, math.sin(seatA) * 6), rng, 2.2, Color3.fromRGB(110, 106, 100), Enum.Material.Slate).Parent = model
+	local logA = seatA + math.pi + rng:NextNumber(-0.6, 0.6)
+	local c = pos + Vector3.new(math.cos(logA) * 6, 0.55, math.sin(logA) * 6)
+	local side = Vector3.new(-math.sin(logA), 0, math.cos(logA)) * 2.4
+	beam(c - side, c + side, 1.1, { Material = Enum.Material.Wood, Color = Color3.fromRGB(84, 62, 44) }).Parent = model
+	for _, e in { c - side, c + side } do
+		local ring = beam(e - side.Unit * 0.06, e + side.Unit * 0.06, 1.12, { Material = Enum.Material.Wood, Color = Color3.fromRGB(184, 146, 102), CanCollide = false })
+		ring.Parent = model
 	end
+
 	CollectionService:AddTag(model, "Campfire")
 	return model
 end
