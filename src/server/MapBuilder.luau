@@ -3,6 +3,7 @@
 -- Same seed = same mountain. With Config.DailyMap the seed changes every 24h.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
@@ -296,6 +297,31 @@ function MapBuilder.Build(seed)
 		end
 		return nil
 	end
+
+	------------------------------------------------------------ Wait for the new terrain to become solid
+	-- Freshly filled terrain is not detectable by raycasts right away. Every placement below
+	-- (trees, loot, campfires, caves) relies on raycasts, so wait until the terrain answers.
+	local probes = { Vector3.new(0, M.BaseY + 60, 455), Vector3.new(0, M.BaseY + 60, 360) }
+	for _, tier in tiers do
+		table.insert(probes, Vector3.new(tier.Center.X, M.PeakY + 200, tier.Center.Z))
+	end
+	local started = os.clock()
+	local ready = false
+	while os.clock() - started < 20 do
+		ready = true
+		for _, p in probes do
+			if not workspace:Raycast(p, Vector3.new(0, -(p.Y + 100), 0), include) then
+				ready = false
+				break
+			end
+		end
+		if ready then
+			break
+		end
+		RunService.Heartbeat:Wait()
+	end
+	task.wait(1)
+	print(string.format("[PVPEAK] Terrain ready: %s after %.1fs", tostring(ready), os.clock() - started))
 
 	------------------------------------------------------------ Floor patches
 	for i, tier in tiers do
@@ -652,6 +678,9 @@ function MapBuilder.Build(seed)
 
 	local dock, lobbySpawn = Models.Dock(470, 640, water + 3)
 	dock.Parent = mapFolder
+
+	print(string.format("[PVPEAK] Placed %d decorations, %d hazards, %d loot spots, %d loot camps, %d campfires, %d caves, %d spires",
+		#decor:GetChildren(), #hazards:GetChildren(), #itemSpots, #cacheSpots, #campfires, #chimneys, #spires))
 
 	ReplicatedStorage:SetAttribute("BaseY", M.BaseY)
 	ReplicatedStorage:SetAttribute("PeakY", summitPos.Y)
