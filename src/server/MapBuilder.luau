@@ -93,7 +93,7 @@ function MapBuilder.Build(seed)
 	local BASE, PEAK = M.BaseY, M.PeakY
 	local N = M.Tiers
 	local STEP = (PEAK - BASE) / N -- height of one cliff band
-	local R0 = 345 -- radius of the mountain foot
+	local R0 = 400 -- radius of the mountain foot (ridges reach further)
 	local ISLAND = 600
 	local CELL = 4
 	local SEA_FLOOR = -40
@@ -103,25 +103,71 @@ function MapBuilder.Build(seed)
 		o[i] = rng:NextNumber(-500, 500)
 	end
 
-	-- Mountain height at (x, z). Returns height and the cliff band index (0 = ground level).
+	-- A few shoulder peaks around the main summit
+	local subs = {}
+	local subCount = rng:NextInteger(3, 4)
+	local subStart = rng:NextNumber(0, TAU)
+	for i = 1, subCount do
+		local a = subStart + (i / subCount) * TAU + rng:NextNumber(-0.35, 0.35)
+		local r = rng:NextNumber(170, 250)
+		table.insert(subs, {
+			X = math.cos(a) * r,
+			Z = math.sin(a) * r,
+			H = rng:NextNumber(300, 520),
+			R = rng:NextNumber(170, 230),
+		})
+	end
+	local ridgePhase = rng:NextNumber(0, TAU)
+	local ridgePhase2 = rng:NextNumber(0, TAU)
+	local RIDGES = rng:NextInteger(4, 6)
+	local RISE = PEAK - BASE
+
+	local function ridged(x, z, scale, k)
+		return 1 - math.abs(noise(x / scale, z / scale, o[k])) * 2
+	end
+
+	-- Mountain height at (x, z): a sharp alpine peak with radiating ridges, gullies,
+	-- jagged rock and shoulder peaks. Returns height and the height band index (0 = ground).
 	local function mountainH(x, z)
-		local wx = x + 90 * noise(x / 170, z / 170, o[1])
-		local wz = z + 90 * noise(x / 170, z / 170, o[2])
-		local d = math.sqrt(wx * wx + wz * wz) * (1 + 0.24 * noise(x / 420, z / 420, o[3]))
-		local t = 1 - d / R0
-		if t <= 0 then
+		local wx = x + 60 * noise(x / 150, z / 150, o[1])
+		local wz = z + 60 * noise(x / 150, z / 150, o[2])
+		local d = math.sqrt(wx * wx + wz * wz)
+		local theta = math.atan2(wz, wx) + 0.4 * noise(x / 220, z / 220, o[3])
+		local ridge = (0.5 + 0.5 * math.cos(RIDGES * theta + ridgePhase)) ^ 2
+		local ridge2 = (0.5 + 0.5 * math.cos((RIDGES * 2 + 1) * theta + ridgePhase2)) ^ 3
+		local u = d / (R0 * (0.8 + 0.32 * ridge + 0.1 * ridge2))
+		local main = if u < 1 then RISE * (1 - u) ^ 1.75 else 0
+		for _, sp in subs do
+			local dx, dz = wx - sp.X, wz - sp.Z
+			local us = math.sqrt(dx * dx + dz * dz) / sp.R
+			if us < 1 then
+				main = math.max(main, sp.H * (1 - us) ^ 1.6)
+			end
+		end
+		-- keep the approach from the start line open
+		if z > 280 then
+			main *= 1 - smoothstep(290, 380, z) * (1 - smoothstep(40, 80, math.abs(x)))
+		end
+		if main <= 0 then
 			return BASE, 0
 		end
-		local hr = (PEAK - BASE) * t ^ 1.1 + 12 * noise(x / 55, z / 55, o[4]) + 5 * noise(x / 19, z / 19, o[5])
-		if hr <= 0 then
-			return BASE, 0
+		-- jagged rock: ridged noise, stronger higher up
+		local up = math.clamp(main / RISE * 2.2, 0, 1)
+		local h = main + (ridged(x, z, 70, 4) * 24 + ridged(x, z, 26, 5) * 9 - 14) * up + 4 * noise(x / 17, z / 17, o[6])
+		-- natural benches and ledges here and there (not everywhere, not evenly spaced)
+		local spacing = 36 + 12 * noise(x / 300, z / 300, o[7])
+		local level = h / spacing
+		local kk = math.floor(level)
+		local f = level - kk
+		local terr = (kk + smoothstep(0.6, 0.95, f)) * spacing
+		local mask = smoothstep(-0.12, 0.22, noise(x / 85, z / 85, o[8]))
+		h = h + (terr - h) * mask * 0.85
+		-- small flat summit for the beacon
+		if h > RISE - 10 then
+			h = RISE - 10 + (h - (RISE - 10)) * 0.15
 		end
-		local level = hr / STEP
-		local k = math.floor(level)
-		local f = level - k
-		local j = math.clamp(0.16 * noise(x / 80, z / 80, o[6]), -0.12, 0.03)
-		local rise = smoothstep(0.8 + j, 0.96 + j, f)
-		return BASE + (k + rise * 0.94 + f * 0.06) * STEP, k
+		h = math.max(0, h)
+		return BASE + h, math.floor(h / STEP)
 	end
 
 	local function islandH(r, x, z)
@@ -135,10 +181,10 @@ function MapBuilder.Build(seed)
 		return (water - 3) - 30 * smoothstep(515, ISLAND, r)
 	end
 
-	-- estimated distance from the center to cliff band i (the real one wanders with the noise)
+	-- estimated distance from the center to height band i (the real one wanders with the noise)
 	local function bandRadius(i)
 		local frac = math.clamp(i * STEP / (PEAK - BASE), 0, 1)
-		return R0 * (1 - frac ^ (1 / 1.1))
+		return R0 * (1 - frac ^ (1 / 1.75))
 	end
 
 	------------------------------------------------------------ Ponds and spires (planned before sculpting)
@@ -282,8 +328,8 @@ function MapBuilder.Build(seed)
 			end
 			-- the mountain is a thick shell, not solid to the sea floor: much faster to build
 			local bottom = math.max(SEA_FLOOR, math.min(h - 70, minN - 8))
-			local steep = maxDiff > 3.2
 			local zone = Zones.GetZoneForY(h)
+			local steep = maxDiff > (if zone.Id == "Alpine" or zone.Id == "Summit" then 4.6 else 3.2)
 			local mountain = K[i0] >= 1 or h > BASE + 4
 			local top, body
 			if h < water + 1.5 or (r > 445 and not mountain) then
@@ -784,6 +830,64 @@ function MapBuilder.Build(seed)
 				local fall = Models.Fall(Vector3.new(topHit.Position.X, tier.Top, topHit.Position.Z), botHit.Position, topHit.Normal, rng:NextNumber(5, 9), lava)
 				fall.Parent = if lava then hazards else decor
 			end
+		end
+	end
+
+	------------------------------------------------------------ Cloud banks hugging the mountain
+	local cloudFolder = getFolder(mapFolder, "CloudBanks")
+	for _ = 1, 14 do
+		local y = rng:NextNumber(BASE + 180, BASE + 520)
+		local frac = (y - BASE) / (PEAK - BASE)
+		local r = R0 * (1 - frac ^ (1 / 1.75)) + rng:NextNumber(20, 90)
+		local d = dirOf(rng:NextNumber(0, TAU))
+		local holder = Models.Part({
+			Size = Vector3.new(rng:NextNumber(80, 140), 20, rng:NextNumber(50, 90)),
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			CastShadow = false,
+		})
+		holder.CFrame = CFrame.lookAt(Vector3.new(d.X * r, y, d.Z * r), Vector3.new(0, y, 0))
+		local mist = Instance.new("ParticleEmitter")
+		mist.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		mist.Color = ColorSequence.new(Color3.fromRGB(236, 240, 246))
+		mist.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.72), NumberSequenceKeypoint.new(0.7, 0.75), NumberSequenceKeypoint.new(1, 1) })
+		mist.Size = NumberSequence.new(rng:NextNumber(35, 50), rng:NextNumber(60, 80))
+		mist.Rate = 1.2
+		mist.Lifetime = NumberRange.new(25, 35)
+		mist.Speed = NumberRange.new(0.5, 1.5)
+		mist.SpreadAngle = Vector2.new(180, 30)
+		mist.Rotation = NumberRange.new(0, 360)
+		mist.RotSpeed = NumberRange.new(-3, 3)
+		mist.Shape = Enum.ParticleEmitterShape.Box
+		mist.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+		mist.LightInfluence = 1
+		mist.Parent = holder
+		holder.Parent = cloudFolder
+	end
+
+	------------------------------------------------------------ Distant mountain range on the horizon
+	local COARSE = 12
+	for _ = 1, 7 do
+		local a = math.pi * 1.5 + rng:NextNumber(-1.6, 1.6) -- mostly behind the mountain as seen from the dock
+		local dist = rng:NextNumber(820, 930)
+		local cx, cz = math.cos(a) * dist, math.sin(a) * dist
+		local height = rng:NextNumber(260, 540)
+		local radius = rng:NextNumber(160, 240)
+		for gx = -radius, radius, COARSE do
+			for gz = -radius, radius, COARSE do
+				local x, z = cx + gx, cz + gz
+				local dd = math.sqrt(gx * gx + gz * gz) / radius
+				if dd < 1 then
+					local h = height * (1 - dd) ^ 1.6 + (ridged(x, z, 60, 9) * 30 - 15) * (1 - dd)
+					if h > water + 2 then
+						local mat = if h > height * 0.55 then Enum.Material.Snow else Enum.Material.Slate
+						T:FillBlock(CFrame.new(x, (SEA_FLOOR + h) / 2, z), Vector3.new(COARSE, h - SEA_FLOOR, COARSE), mat)
+					end
+				end
+			end
+			RunService.Heartbeat:Wait()
 		end
 	end
 
